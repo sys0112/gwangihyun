@@ -30,6 +30,8 @@ app.whenReady().then(() => {
   db = new sqlite3.Database(dbPath, (err) => {
     if (err) console.error('❌ SQLite 연결 실패:', err);
     else console.log('✅ SQLite 연결됨:', dbPath);
+
+    require('./repositories/analysis/analysisRepository')(db, ipcMain);
   });
 
   createWindow();

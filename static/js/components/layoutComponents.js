@@ -27,7 +27,7 @@ window.LayoutComponents.HeaderComponent = {
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link" href="../pages/analysis.html">
-                                    <i class="fas fa-chart-bar"></i> 자료 분석
+                                    <i class="fas fa-chart-bar"></i> 대안별 분석
                                 </a>
                             </li>
                             <li class="nav-item">
