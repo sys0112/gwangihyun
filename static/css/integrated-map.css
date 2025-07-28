@@ -1,0 +1,300 @@
+/* Integrated Map 페이지 전용 스타일 */
+
+/* Left Sidebar - Layer Controls */
+.left-sidebar {
+    width: 280px;
+    background-color: white;
+    border-right: 1px solid #ddd;
+    overflow-y: auto;
+    transition: transform 0.3s ease;
+}
+
+/* Layer Controls */
+.layer-section {
+    padding: 20px;
+    border-bottom: 1px solid #eee;
+}
+
+.layer-title {
+    font-size: 1rem;
+    font-weight: bold;
+    margin-bottom: 0.9375rem;
+    color: #2c3e50;
+}
+
+.layer-item {
+    display: flex;
+    align-items: center;
+    margin-bottom: 0.625rem;
+    font-size: 1rem;
+    font-weight: 500;
+}
+
+.layer-checkbox {
+    margin-right: 10px;
+}
+
+.layer-color {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    margin-right: 8px;
+}
+
+.sensor-color { background-color: #4CAF50; }
+.cctv-color { background-color: #2196F3; }
+.iot-color { background-color: #FF9800; }
+.traffic-color { background-color: #9C27B0; }
+.environment-color { background-color: #00BCD4; }
+
+/* Map Area */
+.map-container {
+    flex: 1;
+    position: relative;
+    background-color: #e8f4f1;
+}
+
+.map-svg {
+    width: 100%;
+    height: 100%;
+}
+
+.district {
+    fill: #7fb3a3;
+    stroke: #5a9184;
+    stroke-width: 0.5;
+    cursor: pointer;
+    transition: fill 0.3s ease;
+}
+
+.district:hover {
+    fill: #6aa08f;
+}
+
+.district.selected {
+    fill: #5a9184;
+    stroke: #4a7a6d;
+    stroke-width: 2;
+}
+
+.river {
+    fill: #a8c8ec;
+    stroke: #8bb5e8;
+    stroke-width: 1;
+}
+
+/* Markers */
+.marker {
+    cursor: pointer;
+}
+
+.sensor-marker {
+    fill: #4CAF50;
+    stroke: white;
+    stroke-width: 2;
+}
+
+.cctv-marker {
+    fill: #2196F3;
+    stroke: white;
+    stroke-width: 2;
+}
+
+.iot-marker {
+    fill: #FF9800;
+    stroke: white;
+    stroke-width: 2;
+}
+
+/* Right Sidebar - Detail Panel */
+.right-sidebar {
+    width: 350px;
+    background-color: white;
+    border-left: 1px solid #ddd;
+    overflow-y: auto;
+}
+
+.detail-header {
+    padding: 20px;
+    border-bottom: 1px solid #eee;
+    background-color: #f8f9fa;
+}
+
+.detail-title {
+    font-size: 1.25rem;
+    font-weight: 500;
+    color: #2c3e50;
+}
+
+.detail-content {
+    padding: 20px;
+}
+
+.info-section {
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #eee;
+}
+
+.info-title {
+    font-size: 1rem;
+    font-weight: 500;
+    margin-bottom: 10px;
+    color: #2c3e50;
+}
+
+.info-item {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 0.9375rem;
+}
+
+.info-value {
+    font-weight: bold;
+}
+
+/* CCTV Video */
+.video-container {
+    background-color: #000;
+    border-radius: 8px;
+    height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 14px;
+    margin-bottom: 15px;
+}
+
+/* Control Buttons */
+.control-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    margin-top: 15px;
+}
+
+.control-btn {
+    padding: 8px 12px;
+    border: 1px solid #ddd;
+    background: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    text-align: center;
+}
+
+.control-btn:hover {
+    background-color: #f0f0f0;
+}
+
+/* Zoom Controls */
+.zoom-controls {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.zoom-btn {
+    width: 40px;
+    height: 40px;
+    background: white;
+    border: 1px solid #ddd;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: bold;
+    border-radius: 4px;
+}
+
+.zoom-btn:hover {
+    background-color: #f0f0f0;
+}
+
+/* Search Box */
+.search-box {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    padding: 10px;
+}
+
+.search-input {
+    width: 200px;
+    padding: 8px 12px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+/* Status Indicator */
+.status-indicator {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    padding: 15px;
+    font-size: 12px;
+}
+
+.status-item {
+    display: flex;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
+/* Mobile Responsive */
+@media (max-width: 768px) {
+    .left-sidebar {
+        position: fixed;
+        top: 50px;
+        left: 0;
+        height: calc(100vh - 50px);
+        z-index: 1000;
+        transform: translateX(-100%);
+    }
+
+    .left-sidebar.open {
+        transform: translateX(0);
+    }
+
+    .map-container {
+        width: 100%;
+    }
+
+    .right-sidebar {
+        position: fixed;
+        top: 50px;
+        right: 0;
+        height: calc(100vh - 50px);
+        z-index: 998;
+        transform: translateX(100%);
+        transition: transform 0.3s ease;
+    }
+
+    .right-sidebar.open {
+        transform: translateX(0);
+    }
+
+    .search-box {
+        position: relative;
+        top: 10px;
+        left: 10px;
+        width: calc(100% - 20px);
+    }
+
+    .search-input {
+        width: 100%;
+    }
+}

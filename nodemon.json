@@ -1,0 +1,18 @@
+{
+  "watch": [
+    "server/",
+    ".env*"
+  ],
+  "ext": "js,json,env",
+  "ignore": [
+    "node_modules/",
+    "static/",
+    "*.log"
+  ],
+  "delay": "2500",
+  "env": {
+    "NODE_ENV": "development"
+  },
+  "verbose": true,
+  "restartable": "rs"
+}

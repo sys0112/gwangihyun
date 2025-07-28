@@ -1,0 +1,83 @@
+{
+  "name": "green-smart-client",
+  "version": "1.0.0",
+  "description": "Decision Making with Vue.js CDN and OpenStreetMap for Spring Template",
+  "main": "main.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "cross-env NODE_ENV=development concurrently \"http-server -p 8080 -c-1\" \"nodemon server/server.js\"",
+    "dev:local": "cross-env NODE_ENV=local concurrently \"http-server -p 8080 -c-1\" \"nodemon server/server.js\"",
+    "dev:prod": "cross-env NODE_ENV=production concurrently \"http-server -p 8080 -c-1\" \"nodemon server/server.js\"",
+    "server": "node server/server.js",
+    "server:dev": "cross-env NODE_ENV=development nodemon server/server.js",
+    "server:local": "cross-env NODE_ENV=local nodemon server/server.js",
+    "server:prod": "cross-env NODE_ENV=production nodemon server/server.js",
+    "static": "http-server -p 8080 -c-1",
+    "build": "echo 'Build completed - Static files ready for deployment'",
+    "clean": "rm -rf node_modules package-lock.json",
+    "dev:electron": "concurrently \"npm run static\" \"npm run electron\"",
+    "electron": "electron .",
+    "build:electron": "npm run build-static && electron-builder",
+    "build-static": "npm run static",
+    "electron-builder": "electron-builder"
+  },
+  "keywords": [
+    "vue",
+    "cdn",
+    "openstreetmap",
+    "ajax",
+    "spring-template",
+    "static"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "core-util-is": "^1.0.3",
+    "cors": "^2.8.5",
+    "dbf": "^0.2.0",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "gtran-shapefile": "^1.1.6",
+    "iconv-lite": "^0.6.3",
+    "proj4": "^2.19.8",
+    "shapefile": "^0.6.6",
+    "shp-write": "^0.3.2",
+    "sqlite3": "^5.1.6",
+    "tmp": "^0.2.3",
+    "unzipper": "^0.12.3",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^28.0.6",
+    "@rollup/plugin-node-resolve": "^16.0.1",
+    "concurrently": "^8.2.2",
+    "cross-env": "^7.0.3",
+    "electron": "^29.3.0",
+    "electron-builder": "^26.0.12",
+    "http-server": "^14.1.1",
+    "nodemon": "^3.0.1",
+    "rollup": "^4.45.1"
+  },
+  "build": {
+    "appId": "com.green.smart",
+    "productName": "Decision Making",
+    "files": [
+      "pages/**/*",
+      "static/**/*",
+      "server/**/*",
+      "main.js",
+      "db/**/*",
+      "files/**/*"
+    ],
+    "directories": {
+      "buildResources": "assets"
+    },
+    "extraMetadata": {
+      "main": "main.js"
+    },
+    "win": {
+      "target": "nsis"
+    }
+  }
+}
