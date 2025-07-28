@@ -21,13 +21,13 @@ npm run dev:electron
 ## 📁 프로젝트 구조
 
 ```
+├── db/
+│   ├── data.db            # 데이터베이스
 ├── pages/
-│   ├── data.db
-├── pages/
-│   ├── index.html          # 홈 페이지
+│   ├── index.html         # 홈 페이지
 ├── repositories/
-│   ├── logs/             # sqlite3 기반 에러 및 쿼리 실행 로그 파일들
-│   ├── utils/            # sqlite3 관련 공통 코드 작성 하느곳 EX 데이터베이스 관련한 로그 같은 함수를 넣는곳
+│   ├── logs/              # sqlite3 기반 에러 및 쿼리 실행 로그 파일들
+│   ├── utils/             # sqlite3 관련 공통 코드 작성 하느곳 EX 데이터베이스 관련한 로그 같은 함수를 넣는곳
 ├── static/
 │   ├── css/               # 스타일시트
 │   │   ├── app.css
@@ -37,6 +37,6 @@ npm run dev:electron
 │       ├── common/        # 공통 유틸리티
 │       ├── components/    # Vue 컴포넌트
 │       ├── pages/         # 페이지 컴포넌트
-│       └── library/         # 라이브러리 js 넣는곳
+│       └── library/       # 라이브러리 js 넣는곳
 └── package.json           # 의존성 설정
 ```
