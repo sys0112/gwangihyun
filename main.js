@@ -26,14 +26,30 @@ function createWindow() {
 
 
 app.whenReady().then(() => {
-  const dbPath = path.join(__dirname, 'db', 'data.db');
-  db = new sqlite3.Database(dbPath, (err) => {
-    if (err) console.error('❌ SQLite 연결 실패:', err);
-    else console.log('✅ SQLite 연결됨:', dbPath);
+  // ✅ 사용자 폴더에 복사해서 쓰기 가능한 위치 확보
+  const userDataPath = app.getPath('userData');
+  const dbTargetPath = path.join(userDataPath, 'data.db');
 
-    require('./repositories/analysis/analysisRepository')(db, ipcMain);
+  // ❗ 최초 실행 시에만 복사
+  if (!fs.existsSync(dbTargetPath)) {
+    const sourceDbPath = path.join(__dirname, 'db', 'data.db');
+    try {
+      fs.copyFileSync(sourceDbPath, dbTargetPath);
+      console.log("✅ DB 복사 완료:", dbTargetPath);
+    } catch (err) {
+      console.error("❌ DB 복사 실패:", err);
+    }
+  }
+
+  // ✅ 복사된 위치에서 SQLite 연결
+  db = new sqlite3.Database(dbTargetPath, (err) => {
+    if (err) {
+      console.error('❌ SQLite 연결 실패:', err);
+    } else {
+      console.log('✅ SQLite 연결됨:', dbTargetPath);
+      require('./repositories/analysis/analysisRepository')(db, ipcMain);
+    }
   });
-
   createWindow();
 
   app.on('activate', () => {

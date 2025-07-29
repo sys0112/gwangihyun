@@ -54,9 +54,10 @@
     "files": [
       "pages/**/*",
       "static/**/*",
-      "server/**/*",
       "main.js",
+      "preload.js",
       "db/**/*",
+      "repositories/**/*",
       "files/**/*"
     ],
     "directories": {
