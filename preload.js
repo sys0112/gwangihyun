@@ -6,3 +6,7 @@ contextBridge.exposeInMainWorld('DB', {
     getWeightData: () => ipcRenderer.invoke('analysis:getWeightData'),
 });
 
+contextBridge.exposeInMainWorld('ShapefileAPI', {
+  loadShapefileZip: (path) => ipcRenderer.invoke('shapefile:loadZip', path),
+  exportEditedShapefile: (data) => ipcRenderer.invoke('shapefile:exportEditedShapefile', data),
+});

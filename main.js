@@ -51,6 +51,9 @@ app.whenReady().then(() => {
       require('./static/js/repositories/result/resultRepository')(db, ipcMain);
       require('./static/js/repositories/data/dataRepository')(db, ipcMain);
       require('./static/js/repositories/network/networkRepository')(db, ipcMain);
+
+      const registerShapefileHandlers = require('./static/js/ipcHandlers/shapefile');
+      registerShapefileHandlers(ipcMain, app);
     }
   });
   createWindow();
