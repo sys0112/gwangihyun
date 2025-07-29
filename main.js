@@ -47,7 +47,10 @@ app.whenReady().then(() => {
       console.error('❌ SQLite 연결 실패:', err);
     } else {
       console.log('✅ SQLite 연결됨:', dbTargetPath);
-      require('./repositories/analysis/analysisRepository')(db, ipcMain);
+      require('./static/js/repositories/analysis/analysisRepository')(db, ipcMain);
+      require('./static/js/repositories/result/resultRepository')(db, ipcMain);
+      require('./static/js/repositories/data/dataRepository')(db, ipcMain);
+      require('./static/js/repositories/network/networkRepository')(db, ipcMain);
     }
   });
   createWindow();
