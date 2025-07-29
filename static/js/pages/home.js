@@ -1,7 +1,7 @@
 window.HomePage = {
   template: `
     <div>
-      <h1>홈페이지</h1>
+      <h1>홈</h1>
     </div>
   `,
   data() {

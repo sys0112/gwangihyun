@@ -32,10 +32,12 @@
     <!-- Common CDN Loader -->
     <script src="../static/js/common/cdnLoader.js"></script>
     <script src="../static/js/library/chart/chart.js"></script>
+    <script src="../static/js/common/modalManager.js"></script>
     <!-- Load CDNs and Initialize App -->
     <script>
         window.CDNLoader.loadCommonCDNs().then(() => {
             // Load Local JS after CDNs are ready
+            ModalManager.init()
             const scripts = [
                 '../static/js/components/layoutComponents.js',
                 '../static/js/pages/result/result.js'
@@ -70,6 +72,7 @@
                     `
                 });
                 app.mount('#app');
+                ModalManager.init();
             });
         });
     </script>

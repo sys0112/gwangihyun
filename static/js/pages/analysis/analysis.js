@@ -126,7 +126,7 @@ window.AnalysisPage = {
         <!-- 버튼 -->
         <div class="d-grid gap-2">
           <button class="btn btn-primary btn-sm">분석 실행</button>
-          <button class="btn btn-secondary btn-sm">설정 초기화</button>
+          <button class="btn btn-secondary btn-sm" @click="confirmReset">설정 초기화</button>
         </div>
       </div>
     </div>
@@ -200,5 +200,19 @@ window.AnalysisPage = {
         ]
         });
     },
+    confirmReset() {
+      ModalManager.confirmModal.show(
+        "설정 초기화",
+        "설정을 초기화하시겠습니까?",
+        () => {
+          //this.resetSettings();  // ✅ 확인 눌렀을 때 실행할 로직
+        },
+        () => {
+          console.log("초기화 취소됨");
+        }
+      );
+      // ModalManager.dangerModal.show("⚠️ 위험", "이 작업은 되돌릴 수 없습니다!");
+    },
+
   }
 };

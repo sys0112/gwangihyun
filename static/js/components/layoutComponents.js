@@ -63,6 +63,78 @@ window.LayoutComponents.LayoutComponent = {
                 </main>
             </div>
             <app-footer></app-footer>
+            <!-- 로딩중 모달 -->
+            <div class="modal fade show preLoader" id="preLoader" tabindex="-1" style="display: none;">
+                <div class="modal-dialog modal-dialog-centered modal-lg justify-content-center align-items-center flex-column">
+                    <div class="spinner-border text-primary"></div>
+                    <div><p class="mt-2" id="loadingMsg2"></p></div>
+                </div>
+            </div>
+
+            <!-- 확인/취소 모달 -->
+            <div id="confirmModal" class="modal fade" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Modal title</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body"></div>
+                        <div class="modal-footer">
+                            <button class="btn btn-secondary cancel" data-bs-dismiss="modal">취소</button>
+                            <button class="btn btn-primary confirm" data-bs-dismiss="modal">확인</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 경고 모달 -->
+            <div id="dangerModal" class="modal fade" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content bg-danger">
+                    <div class="modal-header">
+                        <h5 class="modal-title text-white">Modal title</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body text-white"></div>
+                    <div class="modal-footer">
+                        <button class="btn btn-light confirm" data-bs-dismiss="modal">확인</button>
+                    </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 주의 모달 -->
+            <div id="warningModal" class="modal fade" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content bg-warning">
+                    <div class="modal-header">
+                        <h5 class="modal-title text-dark">Modal title</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body text-dark"></div>
+                    <div class="modal-footer">
+                        <button class="btn btn-dark confirm" data-bs-dismiss="modal">확인</button>
+                    </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 알림 모달 -->
+            <div id="alertModal" class="modal fade" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Modal title</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body"></div>
+                    <div class="modal-footer">
+                        <button class="btn btn-light confirm" data-bs-dismiss="modal">확인</button>
+                    </div>
+                    </div>
+                </div>
+            </div>
         </div>
     `,
     components: {
