@@ -52,13 +52,16 @@ window.AnalysisPage = {
                 <input class="form-check-input" type="radio" name="std" id="rescaling" />
                 <label class="form-check-label" for="rescaling">Rescaling</label>
               </div>
-              <div class="form-check">
+              <!--<div class="form-check">
                 <input class="form-check-input" type="radio" name="std" id="none" />
                 <label class="form-check-label" for="none">표준화 안함</label>
-              </div>
+              </div>-->
             </div>
+            
             <div class="col-md-3">
+              <!--
               <label class="form-label">수식 선택</label>
+              
               <div class="form-check">
                 <input class="form-check-input" type="radio" name="formula" id="formula1" />
                 <label class="form-check-label" for="formula1">ΣP = ...</label>
@@ -67,6 +70,7 @@ window.AnalysisPage = {
                 <input class="form-check-input" type="radio" name="formula" id="formula2" />
                 <label class="form-check-label" for="formula2">IP = ...</label>
               </div>
+              -->
             </div>
             <div class="col-md-6">
               <label class="form-label">분석 메모</label>
@@ -96,6 +100,7 @@ window.AnalysisPage = {
       <!-- ✅ 우측: 실행 및 요약 -->
       <div style="width: 260px;">
         <div class="border p-3 bg-white rounded mb-3">
+          <!--
           <label class="form-label fw-bold">분석방법</label>
           <div class="form-check">
             <input class="form-check-input" type="radio" name="analysis" id="psr" />
@@ -107,16 +112,18 @@ window.AnalysisPage = {
           </div>
 
           <hr>
-
+          -->
           <label class="form-label fw-bold">가중치 방식</label>
           <div class="form-check">
             <input class="form-check-input" type="radio" name="weight" id="equal" />
             <label class="form-check-label" for="equal">동일가중치</label>
           </div>
+          <!--
           <div class="form-check">
             <input class="form-check-input" type="radio" name="weight" id="entropy" />
             <label class="form-check-label" for="entropy">Entropy</label>
           </div>
+          -->
           <div class="form-check">
             <input class="form-check-input" type="radio" name="weight" id="custom" />
             <label class="form-check-label" for="custom">사용자 정의</label>
