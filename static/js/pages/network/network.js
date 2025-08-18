@@ -1,13 +1,19 @@
 // static/js/pages/network/network.js
-// 좌측: 고정 레이어(체크박스, 아이콘, 이름, 개수만)
-// 상단: "작업 레이어" 드롭다운 + [객체 추가] (노드형이면 노드 생성+즉시 이름편집, 선형이면 선 그리기 모드 시작)
-// 확대/축소/이동, F2/더블클릭 라벨 편집 지원
+// 네트워크 모식도 편집기
+// - 레이어별(노드/선) 객체 추가
+// - 폴리라인 그리기/되돌리기/취소
+// - 노드/선 이동, 노드 라벨/하천 라벨 이동·편집
+// - 노드↔노드 연결(링크)
+// - 줌(휠)/팬(스페이스+드래그 또는 중/우클릭 드래그)
+// - Undo/Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y)
+// - PNG 내보내기
 
 window.NetworkPage = {
   template: `
     <div style="display:flex;flex-direction:column;height:100vh;">
-      <!-- 툴바 -->
+      <!-- ───────────────── 상단 툴바 ───────────────── -->
       <div style="padding:10px;border-bottom:1px solid #ccc;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <!-- 현재 작업 레이어 선택 + 객체 추가 -->
         <div style="display:flex;gap:8px;align-items:center;">
           <label style="font-size:12px;color:#666;">작업 레이어</label>
           <select v-model="selectedLayerId" style="height:28px;min-width:180px;">
@@ -18,11 +24,15 @@ window.NetworkPage = {
           </button>
         </div>
 
+        <!-- 연결 모드(노드↔노드) -->
         <button class="btn btn-sm btn-outline-dark" :class="{active:linkMode}" @click="toggleLinkMode">
           {{ linkMode ? '연결 취소' : '연결 모드(노드↔노드)' }}
         </button>
 
+        <!-- 선택 삭제(선택 없으면 선택 레이어 전체 삭제) -->
         <button class="btn btn-sm btn-outline-danger" :disabled="!selectedId" @click="deleteSelected">선택 삭제</button>
+
+        <!-- PNG로 내보내기 -->
         <button class="btn btn-sm btn-success" @click="exportPNG">PNG로 저장</button>
 
         <!-- 줌 컨트롤 -->
@@ -33,7 +43,7 @@ window.NetworkPage = {
           <button class="btn btn-sm btn-outline-secondary" @click="resetZoom">100%</button>
         </div>
 
-        <!-- 그리기 도중 컨트롤 -->
+        <!-- 폴리라인 그리는 중일 때만 표시: 점 되돌리기/취소 -->
         <div v-if="drawPathMode" style="display:flex;gap:6px;align-items:center;">
           <button class="btn btn-sm btn-outline-secondary" @click="undoDrawingPathStep">점 되돌리기</button>
           <button class="btn btn-sm btn-outline-danger" @click="cancelDrawingPath">그리기 취소</button>
@@ -41,13 +51,14 @@ window.NetworkPage = {
       </div>
 
       <div style="flex:1;display:flex;height:100%;">
-        <!-- 좌측: 레이어 패널(체크박스/모형/이름/개수) -->
+        <!-- ───────────────── 좌측 레이어 패널 ───────────────── -->
         <div style="width:300px;border-right:1px solid #ddd;padding:10px;overflow:auto;">
+          <!-- 레이어 카드: 체크(가시성), 아이콘, 이름, 객체 수 -->
           <div v-for="ly in layers" :key="ly.id"
                style="border:1px solid #e0e0e0;border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#fafafa;">
             <div style="display:flex;align-items:center;gap:8px;">
               <input type="checkbox" v-model="ly.visible" />
-              <!-- 미니 아이콘 -->
+              <!-- 미니 아이콘 (레이어 타입에 따라 간단 도형/선 표시) -->
               <svg width="24" height="20" style="flex:none">
                 <template v-if="ly.kind==='line'">
                   <polyline points="2,16 9,5 22,12" fill="none"
@@ -63,6 +74,7 @@ window.NetworkPage = {
                             :marker-end="'url(#m-'+ly.id+')'"/>
                 </template>
                 <template v-else>
+                  <!-- 노드형 레이어 모양 스케치 -->
                   <circle v-if="ly.shape==='circle' && !ly.hollow" cx="11" cy="10" r="7"
                           :fill="ly.fill" :stroke="ly.stroke" stroke-width="1"></circle>
                   <circle v-else-if="ly.shape==='circle' && ly.hollow" cx="11" cy="10" r="6"
@@ -86,7 +98,7 @@ window.NetworkPage = {
             </div>
           </div>
 
-          <!-- 하단 소범례 -->
+          <!-- 간단 범례 -->
           <div style="border-top:1px dashed #ddd;margin-top:10px;padding-top:10px;">
             <div style="font-weight:600;margin-bottom:6px;">Legend</div>
             <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
@@ -98,7 +110,7 @@ window.NetworkPage = {
           </div>
         </div>
 
-        <!-- 우측: SVG 캔버스 -->
+        <!-- ───────────────── 우측 SVG 캔버스 ───────────────── -->
         <div style="flex:1;position:relative;">
           <svg ref="svg" id="diagram"
                :width="'100%'" :height="'100%'"
@@ -107,7 +119,7 @@ window.NetworkPage = {
                @contextmenu.prevent
                @mousedown="onSvgMouseDown" @mousemove="onSvgMouseMove" @mouseup="onSvgMouseUp" @dblclick="onSvgDblClick">
             <g :transform="viewportTransform">
-              <!-- 공용 화살표 -->
+              <!-- 공용 화살표 마커 -->
               <defs>
                 <marker id="arrow" viewBox="0 0 10 10"
                         refX="10" refY="5"
@@ -118,7 +130,7 @@ window.NetworkPage = {
                 </marker>
               </defs>
 
-              <!-- 폴리라인 -->
+              <!-- ▸ 폴리라인(선 레이어) -->
               <g>
                 <g v-for="p in visiblePaths" :key="p.id">
                   <polyline
@@ -130,13 +142,12 @@ window.NetworkPage = {
                     :marker-end="layerOf(p.layerId).arrow ? 'url(#arrow)' : null"
                     @mousedown.stop="onPathMouseDown(p, $event)"
                   />
-
-                  <!-- ⬇ 하천(ly_river)만 라벨 보이게 -->
+                  <!-- 하천(ly_river) 또는 showLabel=true 인 레이어만 라벨 출력 -->
                   <g v-if="layerOf(p.layerId).showLabel || p.layerId === 'ly_river'"
-                    :transform="'translate(' + pathLabelPos(p).x + ',' + pathLabelPos(p).y + ')'"
-                    @mousedown.stop="onLabelMouseDown('path', p, $event)"
-                    style="cursor:move;">
-                    <!-- 히트영역: 완전투명(클릭 가능) -->
+                     :transform="'translate(' + pathLabelPos(p).x + ',' + pathLabelPos(p).y + ')'"
+                     @mousedown.stop="onLabelMouseDown('path', p, $event)"
+                     style="cursor:move;">
+                    <!-- 완전투명 히트영역: 라벨 드래그/더블클릭 인식 향상 -->
                     <rect x="-70" y="-16" width="140" height="22"
                           fill="white" fill-opacity="0.001"
                           style="pointer-events:all"></rect>
@@ -148,10 +159,11 @@ window.NetworkPage = {
                 </g>
               </g>
 
-              <!-- 노드 -->
+              <!-- ▸ 노드(도형 레이어) + 라벨 -->
               <g v-for="nd in visibleNodes" :key="nd.id"
                  :transform="'translate('+nd.x+','+nd.y+')'"
                  @mousedown.stop="onNodeMouseDown(nd, $event)">
+                <!-- 도형 -->
                 <template v-if="nd.type==='rect'">
                   <rect :width="nd.w" :height="nd.h" :rx="8" :ry="8"
                         :stroke="nd.id===selectedId?'#1976d2':layerOf(nd.layerId).stroke"
@@ -190,6 +202,8 @@ window.NetworkPage = {
                   <text :x="nd.w/2" :y="nd.h/2" text-anchor="middle"
                         :fill="layerOf(nd.layerId).stroke" font-size="13" font-weight="600">{{ nd.label }}</text>
                 </template>
+
+                <!-- 노드 라벨(개별 드래그 가능: labelDx/labelDy) -->
                 <template v-if="nd.type!=='text'">
                   <text
                     :x="nd.w/2 + (nd.labelDx||0)"
@@ -197,14 +211,13 @@ window.NetworkPage = {
                     text-anchor="middle"
                     font-size="12"
                     style="cursor:text"
-                    @mousedown.stop="onLabelMouseDown('node', nd, $event)"
-                  >
+                    @mousedown.stop="onLabelMouseDown('node', nd, $event)">
                     {{ nd.label }}
                   </text>
                 </template>
               </g>
 
-              <!-- 링크(노드↔노드) -->
+              <!-- ▸ 링크(노드↔노드, 화살표/대시 등은 연결 레이어 스타일 사용) -->
               <g>
                 <line
                   v-for="ln in visibleLinks" :key="ln.id"
@@ -221,7 +234,7 @@ window.NetworkPage = {
             </g>
           </svg>
 
-          <!-- 라벨 인라인 편집 -->
+          <!-- 인라인 라벨 편집 input (노드/하천 라벨 공용) -->
           <input v-if="editLabel.visible"
                  ref="labelInput"
                  :style="editLabelStyle"
@@ -234,16 +247,15 @@ window.NetworkPage = {
   `,
 
   data() {
-    // 스크린샷과 동일한 이름·모형 프리셋
+    // 초기 레이어 정의 (선형: 하천만 showLabel=true)
     const L = [
-      // 선형
       { id:'ly_river',  name:'하천',      kind:'line', stroke:'#00a7e1', strokeWidth:3, dashed:false, arrow:false, visible:true, showLabel:true },
       { id:'ly_dosu',   name:'도수',      kind:'line', stroke:'#2e7d32', strokeWidth:2, dashed:false, arrow:true , visible:true },
       { id:'ly_yuchul', name:'유출/침투', kind:'line', stroke:'#2e7d32', strokeWidth:2, dashed:true , arrow:false, visible:true },
       { id:'ly_chiip',  name:'취입수로',  kind:'line', stroke:'#e53935', strokeWidth:2, dashed:false, arrow:true , visible:true },
       { id:'ly_hoegwi', name:'회귀수',    kind:'line', stroke:'#e53935', strokeWidth:2, dashed:true , arrow:false, visible:true },
 
-      // 노드형
+      // 노드 레이어들
       { id:'ly_resv',    name:'저수지',         kind:'node', shape:'tri',     fill:'#43a047', stroke:'#1b5e20', strokeWidth:2, visible:true },
       { id:'ly_ground',  name:'지하수',         kind:'node', shape:'rect',    fill:'#66bb6a', stroke:'#1b5e20', strokeWidth:2, visible:true },
       { id:'ly_miscsrc', name:'기타 공급원',    kind:'node', shape:'diamond', fill:'#00acc1', stroke:'#006064', strokeWidth:2, visible:true },
@@ -256,40 +268,47 @@ window.NetworkPage = {
     ];
     return {
       layers: L,
-      selectedLayerId: L[0].id,
+      selectedLayerId: L[0].id, // 기본 선택 레이어
 
-      // 데이터
-      nodes: [],   // {id,type(모양),x,y,w,h,label,layerId,hollow?}
-      links: [],   // {id,from,to}
-      paths: [],   // {id,layerId,points:[{x,y}]}
-      seq: 1,
+      // 데이터 모델
+      nodes: [],   // {id, type, x,y, w,h, label, layerId, labelDx?, labelDy?, hollow?}
+      links: [],   // {id, from, to, layerId}
+      paths: [],   // {id, layerId, points:[{x,y}], label?, labelPos?}
+      seq: 1,      // 객체 id 시퀀스
 
-      // 상태
+      // 선택/드래그 상태
       selectedId: null,
-      dragging: { type:null, id:null, dx:0, dy:0 },
-      draggingLabel: { kind:null, id:null, sx:0, sy:0, startDx:0, startDy:0, startPos:null },
-      history: [],  
-      future: [], 
-      linkMode:false, pendingFrom:null,
-      linkModeLayerId:null,
+      dragging: { type:null, id:null, dx:0, dy:0 }, // 객체 드래그(노드/경로)
+      draggingLabel: { kind:null, id:null, sx:0, sy:0, startDx:0, startDy:0, startPos:null }, // 라벨 드래그
 
+      // Undo/Redo 스택
+      history: [],
+      future: [],
+
+      // 링크 모드(노드↔노드)
+      linkMode:false, pendingFrom:null, linkModeLayerId:null,
+
+      // 폴리라인 그리기 상태
       drawPathMode:false, drawingPathId:null,
 
-      // 줌/팬
+      // 뷰포트(줌/팬)
       zoomK: 1, panX: 0, panY: 0,
       panDragging:false, panStart:{sx:0,sy:0,px:0,py:0},
       spaceDown:false,
-      // 라벨 편집
+
+      // 인라인 라벨 편집 상태
       editLabel: { visible:false, kind:null, id:null, text:'' },
     };
   },
 
   computed: {
+    // 현재 선택된 레이어가 선형인지
     isSelectedLine() {
       const ly = this.layerOf(this.selectedLayerId);
       return ly && ly.kind === 'line';
     },
 
+    // 가시 레이어의 노드/선/링크만 표시
     visibleNodes() {
       const vis = new Set(this.layers.filter(l=>l.visible).map(l=>l.id));
       return this.nodes.filter(n=>vis.has(n.layerId));
@@ -303,12 +322,14 @@ window.NetworkPage = {
       return this.links.filter(l => vis.has(l.from) && vis.has(l.to));
     },
 
+    // SVG 전체 변환(팬+줌)
     viewportTransform(){ return `translate(${this.panX},${this.panY}) scale(${this.zoomK})`; },
     svgStyle(){
       const cursor = this.panDragging ? 'grabbing' : (this.spaceDown ? 'grab' : 'default');
       return `position:absolute;inset:0;background:#fff;user-select:none;cursor:${cursor};`;
     },
 
+    // 인라인 라벨 인풋의 화면 좌표 스타일
     editLabelStyle() {
       if (!this.editLabel.visible) return {};
       if (this.editLabel.kind === 'node'){
@@ -332,41 +353,50 @@ window.NetworkPage = {
   },
 
   mounted(){
+    // 전역 키 이벤트 등록 + 초기 스냅샷 1회
     window.addEventListener('keydown', this.onKeyDown);
-    window.addEventListener('keyup', this.onKeyUp);    
-    this.pushHistory(); 
+    window.addEventListener('keyup', this.onKeyUp);
+    this.pushHistory();
   },
   beforeUnmount(){
     window.removeEventListener('keydown', this.onKeyDown);
-    window.removeEventListener('keyup', this.onKeyUp); 
+    window.removeEventListener('keyup', this.onKeyUp);
   },
 
   methods: {
-    // ---------- 유틸 ----------
-    onLinkMouseDown(ln, evt){
-      this.selectedId = ln.id;
-    },
+    /* ───────────── 유틸/헬퍼 ───────────── */
+
+    onLinkMouseDown(ln, evt){ this.selectedId = ln.id; },
 
     layerOf(id){ return this.layers.find(l=>l.id===id) || {}; },
+
+    // 레이어별 객체 수(노드+경로)
     layerCounts(ly){
       const ns = this.nodes.filter(n=>n.layerId===ly.id).length;
       const ps = this.paths.filter(p=>p.layerId===ly.id).length;
       return { total: ns + ps };
     },
+
     diamondPoints(w,h){ return `0,${h/2} ${w/2},0 ${w},${h/2} ${w/2},${h}`; },
+
+    // 노드 라벨 기준선(y)
     labelBaseY(nd){ return (nd.type==='rect'? nd.h/2 : nd.type==='tri'? nd.h*0.7 : nd.h/2); },
     labelY(nd){ return this.labelBaseY(nd) + 4; },
 
+    // 화면 좌표(evt) → SVG 월드 좌표
     toWorld(evt){
       const r = this.$refs.svg.getBoundingClientRect();
       const sx = evt.clientX - r.left, sy = evt.clientY - r.top;
       return { x: (sx - this.panX) / this.zoomK, y: (sy - this.panY) / this.zoomK };
     },
+
+    /* ───────────── Undo/Redo 스냅샷 ───────────── */
+
     pushHistory(){
+      // 현재 상태를 문자열 스냅샷으로 저장
       const snap = JSON.stringify({ nodes:this.nodes, paths:this.paths, links:this.links, seq:this.seq });
       this.history.push(snap);
-      // 새로운 분기 시작 → redo 스택 비움
-      this.future = [];
+      this.future = []; // 새로운 분기 → redo 비움
     },
     restoreFrom(snap){
       try{
@@ -380,9 +410,9 @@ window.NetworkPage = {
     undoHistory(){
       if (!this.history.length) return;
       const current = JSON.stringify({ nodes:this.nodes, paths:this.paths, links:this.links, seq:this.seq });
-      const prev = this.history.pop();
-      this.future.push(current);
-      this.restoreFrom(prev);
+      const prev = this.history.pop();         // 마지막 스냅샷
+      this.future.push(current);               // 현재 상태는 redo로
+      this.restoreFrom(prev);                  // 직전 스냅샷으로 복원
     },
     redoHistory(){
       if (!this.future.length) return;
@@ -391,42 +421,41 @@ window.NetworkPage = {
       this.history.push(current);
       this.restoreFrom(next);
     },
-    // ---------- 상단 [객체 추가] ----------
+
+    /* ───────────── 객체 추가(노드/폴리라인) ───────────── */
+
     addForSelectedLayer(){
       const ly = this.layerOf(this.selectedLayerId);
       if (!ly) return;
 
       if (ly.kind === 'node') {
+        // 노드 생성
         this.pushHistory();
-        // 모양/크기는 레이어에 따라 자동 결정
-        const size = {
-          rect:[88,44], tri:[96,52], circle:[36,36], diamond:[44,44], star:[32,32], text:[120,24]
-        }[ly.shape || 'rect'] || [88,44];
+        const size = { rect:[88,44], tri:[96,52], circle:[36,36], diamond:[44,44], star:[32,32], text:[120,24] }[ly.shape || 'rect'] || [88,44];
         const [w,h] = size;
         const id='n'+(this.seq++);
         const x=120+Math.random()*200, y=100+Math.random()*160;
 
-        const nodeType = (ly.shape || 'rect');
-        const nd = { id, type:nodeType, x, y, w, h, label:'', layerId: ly.id, labelDx:0, labelDy:0 };
+        const nd = { id, type:(ly.shape || 'rect'), x, y, w, h, label:'', layerId: ly.id, labelDx:0, labelDy:0 };
         if (ly.hollow) nd.hollow = true;
         this.nodes.push(nd);
         this.selectedId = id;
         this.$nextTick(()=> this.beginEditLabel('node', id));
       } else {
-        // 라인형: 선 그리기 시작/토글
+        // 선 그리기 시작/종료 토글
         if (!this.drawPathMode) {
           this.pushHistory();
           const id='p'+(this.seq++);
           this.paths.push({ id, layerId: ly.id, points:[], label:'' });
           this.drawingPathId=id; this.drawPathMode=true; this.selectedId=id;
         } else {
-          // 이미 선 그리기 중이면 종료
           this.finishDrawingPath();
         }
       }
     },
 
-    // ---------- 노드/링크 조작 ----------
+    /* ───────────── 노드/링크 조작 ───────────── */
+
     nodeById(id){ return this.nodes.find(n=>n.id===id) || null; },
     nodeCenter(id){
       const nd = this.nodes.find(n=>n.id===id); if(!nd) return {x:0,y:0};
@@ -434,12 +463,13 @@ window.NetworkPage = {
     },
 
     onNodeMouseDown(nd,evt){
+      // 연결 모드: 첫 클릭은 시작노드, 두 번째 클릭은 끝노드 → 링크 생성
       if (this.linkMode){
         if (!this.pendingFrom){
           this.pendingFrom=nd.id; this.selectedId=nd.id;
         } else if (this.pendingFrom!==nd.id){
-          const lid = this.linkModeLayerId || 'ly_chiip';
-          this.pushHistory(); // ← 추가
+          const lid = this.linkModeLayerId || 'ly_chiip'; // 연결선의 스타일 레이어
+          this.pushHistory();
           const lidNew = 'l'+(this.seq++);
           this.links.push({ id: lidNew, from:this.pendingFrom, to:nd.id, layerId: lid });
           this.selectedId = lidNew;
@@ -448,39 +478,29 @@ window.NetworkPage = {
         }
         return;
       }
+      // 일반 드래그(노드 이동)
       const w = this.toWorld(evt);
       this.dragging={ type:'node', id:nd.id, dx:w.x - nd.x, dy:w.y - nd.y };
       this.selectedId=nd.id;
       if (evt.detail===2) this.beginEditLabel('node', nd.id);
     },
 
-    // 방향벡터(ux,uy)로 나갈 때 노드 중심에서 외곽까지 거리
+    // 선 끝점이 노드 테두리와 겹치지 않게 경계 보정
     boundaryDistance(nd, ux, uy){
       const rx = nd.w/2, ry = nd.h/2;
-
-      if (nd.type === 'circle' || nd.hollow) {
-        return Math.min(rx, ry); // 원/속빈원
-      }
-      if (nd.type === 'rect') {
-        // 중심에서 직사각형 경계까지
+      if (nd.type === 'circle' || nd.hollow) return Math.min(rx, ry);
+      if (nd.type === 'rect'){
         const sx = ux === 0 ? Infinity : rx / Math.abs(ux);
         const sy = uy === 0 ? Infinity : ry / Math.abs(uy);
         return Math.min(sx, sy);
       }
-      if (nd.type === 'diamond') {
-        // 마름모(|x|/a + |y|/b = 1)
+      if (nd.type === 'diamond'){
         const a = rx, b = ry;
         return 1 / (Math.abs(ux)/a + Math.abs(uy)/b);
       }
-      if (nd.type === 'tri') {
-        // 삼각형은 간단히 보정된 원으로 근사
-        return Math.max(rx, ry) * 0.9;
-      }
-      // 그 외(텍스트/별 등)도 원형 근사
+      if (nd.type === 'tri'){ return Math.max(rx, ry) * 0.9; }
       return Math.min(rx, ry);
     },
-
-    // 링크의 시작/끝점을 노드 외곽으로 보정
     linkEndpoints(ln){
       const from = this.nodeById(ln.from);
       const to   = this.nodeById(ln.to);
@@ -493,59 +513,56 @@ window.NetworkPage = {
       const L  = Math.hypot(dx, dy) || 1;
       const ux = dx / L, uy = dy / L;
 
-      // 선이 노드 테두리를 침범하지 않도록 앞/뒤를 각각 잘라냄
       const dFrom = this.boundaryDistance(from,  ux,  uy);
       const dTo   = this.boundaryDistance(to,   -ux, -uy);
 
-      // 화살촉 여유(선 두께+여백)
       const pad = (this.layerOf(from.layerId).strokeWidth || 2) + 4;
-
-      // 뒤집힘 방지(아주 가까운 노드일 때)
       const maxTrim = Math.max(0, (L - 2) / 2);
 
       const trimStart = Math.min(dFrom, maxTrim);
       const trimEnd   = Math.min(dTo + pad, maxTrim);
 
-      return {
-        x1: c1.x + ux * trimStart,
-        y1: c1.y + uy * trimStart,
-        x2: c2.x - ux * trimEnd,
-        y2: c2.y - uy * trimEnd,
-      };
+      return { x1: c1.x + ux * trimStart, y1: c1.y + uy * trimStart,
+               x2: c2.x - ux * trimEnd,   y2: c2.y - uy * trimEnd };
     },
 
+    /* ───────────── 폴리라인(경로) ───────────── */
 
-    // ---------- 폴리라인 ----------
     polyPoints(p){ return p.points.map(pt=>`${pt.x},${pt.y}`).join(' '); },
+
     onPathMouseDown(p, evt){
+      // 경로 전체 드래그(점 좌표를 통째로 이동)
       const w = this.toWorld(evt);
       this.dragging = { type:'path', id:p.id, dx:w.x, dy:w.y };
       this.selectedId = p.id;
+
+      // 더블클릭 시 라벨 편집(하천 등 라벨 표시 레이어만)
       if (evt.detail === 2 && this.layerOf(p.layerId).showLabel) {
         this.beginEditLabel('path', p.id);
       }
     },
+
+    // 그리기 종료(스냅샷 1회)
     finishDrawingPath(){ this.drawPathMode=false; this.drawingPathId=null; this.pushHistory(); },
 
-    // ---------- 마우스/줌 ----------
+    /* ───────────── 마우스(팬/드래그)/휠(줌) ───────────── */
+
     onSvgMouseDown(evt){
-      // ① 중클릭/우클릭 → 항상 팬
+      // 중/우클릭 → 팬 시작
       if (evt.button===1 || evt.button===2){
         this.panDragging = true;
         const r = this.$refs.svg.getBoundingClientRect();
         this.panStart = { sx: evt.clientX - r.left, sy: evt.clientY - r.top, px: this.panX, py: this.panY };
         return;
       }
-
-      // ② 스페이스 누른 채 왼클릭 → 어디서든 팬
+      // 스페이스 누른 채 좌클릭 → 팬 시작
       if (evt.button===0 && this.spaceDown){
         this.panDragging = true;
         const r = this.$refs.svg.getBoundingClientRect();
         this.panStart = { sx: evt.clientX - r.left, sy: evt.clientY - r.top, px: this.panX, py: this.panY };
         return;
       }
-
-      // ③ 빈 배경을 왼클릭(도형/선 위가 아님) → 팬
+      // 빈 배경 클릭 → 선택 해제 + 팬 시작
       if (evt.button===0 && evt.target===this.$refs.svg && !this.drawPathMode){
         this.selectedId=null;
         this.panDragging = true;
@@ -554,15 +571,16 @@ window.NetworkPage = {
         return;
       }
 
-      // (이하 기존 로직)
+      // 그리기 중이면 점 추가
       if (evt.target===this.$refs.svg && !this.drawPathMode) this.selectedId=null;
-
       if (this.drawPathMode && this.drawingPathId){
         const w = this.toWorld(evt);
         const p=this.paths.find(pp=>pp.id===this.drawingPathId); p?.points.push({x:w.x,y:w.y});
       }
     },
+
     onSvgMouseMove(evt){
+      // 팬 중이면 뷰포트 이동
       if (this.panDragging){
         const r = this.$refs.svg.getBoundingClientRect();
         const sx = evt.clientX - r.left, sy = evt.clientY - r.top;
@@ -571,7 +589,7 @@ window.NetworkPage = {
         return;
       }
 
-      // 라벨 드래그를 먼저 처리 (이전엔 return 때문에 도달 못 했음)
+      // 라벨 드래그(객체 이동과 독립)
       if (this.draggingLabel.kind){
         const w = this.toWorld(evt);
         const dx = w.x - this.draggingLabel.sx;
@@ -581,7 +599,7 @@ window.NetworkPage = {
         if (this.draggingLabel.kind === 'node'){
           const nd = this.nodes.find(n=>n.id===this.draggingLabel.id);
           if (nd){ nd.labelDx = this.draggingLabel.startDx + dx;
-                  nd.labelDy = this.draggingLabel.startDy + dy; }
+                   nd.labelDy = this.draggingLabel.startDy + dy; }
         } else {
           const p = this.paths.find(pp=>pp.id===this.draggingLabel.id);
           if (p && p.labelPos){ p.labelPos.x = this.draggingLabel.startPos.x + dx;
@@ -590,7 +608,7 @@ window.NetworkPage = {
         return;
       }
 
-      // 객체 드래그 (노드/폴리라인)
+      // 객체 드래그(노드/경로)
       if (!this.dragging.id) return;
       const w = this.toWorld(evt);
       if (this.dragging.type==='node'){
@@ -606,22 +624,26 @@ window.NetworkPage = {
         }
       }
     },
+
     onSvgMouseUp(){
+      // 드래그 종료: 이동이 있었다면 스냅샷 저장
       const movedObj = this.dragging.moved;
       const movedLabel = this.draggingLabel.moved;
       this.dragging={ type:null, id:null, dx:0, dy:0, moved:false };
       this.panDragging=false;
-
-      if (movedObj || movedLabel) this.pushHistory(); 
-
+      if (movedObj || movedLabel) this.pushHistory();
       this.draggingLabel = { kind:null, id:null, sx:0, sy:0, startDx:0, startDy:0, startPos:null, moved:false };
     },
+
     onSvgDblClick(){ if (this.drawPathMode) this.finishDrawingPath(); },
+
     onSvgWheel(evt){
+      // 마우스 위치 기준 줌
       const factor = (evt.deltaY>0)? (1/1.1) : 1.1;
       this.zoomAtPointer(factor, evt);
     },
     zoomBy(factor){
+      // 중앙 기준 줌 버튼
       const r = this.$refs.svg.getBoundingClientRect();
       const fakeEvt = { clientX: r.left + r.width/2, clientY: r.top + r.height/2 };
       this.zoomAtPointer(factor, fakeEvt);
@@ -638,11 +660,11 @@ window.NetworkPage = {
       this.panY = sy - wy * this.zoomK;
     },
 
-    // ---------- 라벨 편집 ----------
+    /* ───────────── 라벨 편집/드래그 ───────────── */
+
+    // 폴리라인 라벨 위치(지정값 있으면 사용, 없으면 평균점)
     pathLabelPos(p){
-      if (p.labelPos && Number.isFinite(p.labelPos.x) && Number.isFinite(p.labelPos.y)) {
-        return p.labelPos;
-      }
+      if (p.labelPos && Number.isFinite(p.labelPos.x) && Number.isFinite(p.labelPos.y)) return p.labelPos;
       const pts = p.points || [];
       if (!pts.length) return {x:0, y:0};
       let x=0,y=0; for (const pt of pts){ x+=pt.x; y+=pt.y; }
@@ -650,10 +672,10 @@ window.NetworkPage = {
       return { x: x/n, y: y/n - 6 };
     },
 
+    // 라벨 드래그 시작 (객체 드래그와 분리)
     onLabelMouseDown(kind, obj, evt){
       const w = this.toWorld(evt);
-      // 객체 드래그 강제 초기화(라벨만 움직이게)
-      this.dragging = { type:null, id:null, dx:0, dy:0, moved:false };
+      this.dragging = { type:null, id:null, dx:0, dy:0, moved:false }; // 객체 드래그 끔(라벨만)
 
       if (kind === 'node'){
         const nd = obj;
@@ -668,7 +690,7 @@ window.NetworkPage = {
         };
       } else {
         const p = obj;
-        this.selectedId = p.id;     // 🔧 기존 nd.id 버그 수정
+        this.selectedId = p.id;
         const pos = this.pathLabelPos(p);
         this.draggingLabel = {
           kind:'path', id: p.id,
@@ -681,19 +703,21 @@ window.NetworkPage = {
       }
     },
 
+    // 라벨 인라인 편집 시작
     beginEditLabel(kind, id){
       if (kind === 'node'){
         const nd=this.nodes.find(n=>n.id===id); if(!nd) return;
         this.editLabel={ visible:true, kind:'node', id, text:nd.label||'' };
       } else {
         const p=this.paths.find(pp=>pp.id===id); if(!p) return;
-        if (!this.layerOf(p.layerId).showLabel) return;         //  비하천이면 편집 열지 않음
+        if (!this.layerOf(p.layerId).showLabel) return; // 하천 외엔 편집 열지 않음
         this.editLabel={ visible:true, kind:'path', id,
           text:(p.label || this.layerOf(p.layerId).name || '') };
       }
       this.$nextTick(()=> this.$refs.labelInput?.focus());
     },
 
+    // 라벨 인라인 편집 적용
     applyLabel(){
       const {kind, id, text} = this.editLabel;
       this.pushHistory();
@@ -705,31 +729,30 @@ window.NetworkPage = {
       this.editLabel={ visible:false, kind:null, id:null, text:'' };
     },
 
-    // ---------- 링크/삭제 ----------
+    /* ───────────── 링크/삭제 ───────────── */
+
     toggleLinkMode(){
       this.linkMode = !this.linkMode;
       this.pendingFrom = null;
-
       const ly = this.layerOf(this.selectedLayerId);
       this.linkModeLayerId = (ly && ly.kind==='line') ? ly.id : null;
     },
+
     deleteSelected(){
-      // 선택된 객체가 없으면 → 현재 선택 레이어의 모든 객체 삭제
+      // 선택 없음 → 현재 선택 레이어의 모든 객체 삭제
       if (!this.selectedId){
         const lyId = this.selectedLayerId; if (!lyId) return;
-        this.pushHistory(); 
+        this.pushHistory();
         const removedNodeIds = new Set(this.nodes.filter(n=>n.layerId===lyId).map(n=>n.id));
         this.nodes = this.nodes.filter(n => n.layerId !== lyId);
         this.paths = this.paths.filter(p => p.layerId !== lyId);
-        // 해당 노드들과 연결된 링크도 삭제
         this.links = this.links.filter(l => !removedNodeIds.has(l.from) && !removedNodeIds.has(l.to));
         return;
       }
 
-      // 개별 선택 삭제
+      // 개별 선택 삭제(노드/경로/링크)
       const id = this.selectedId;
-      this.pushHistory(); 
-
+      this.pushHistory();
       this.nodes = this.nodes.filter(n => n.id !== id);
       this.paths = this.paths.filter(p => p.id !== id);
       this.links = this.links.filter(l => l.id !== id && l.from !== id && l.to !== id);
@@ -738,27 +761,26 @@ window.NetworkPage = {
       this.pendingFrom = null;
       this.linkMode = false;
     },
-    // ---------- 단축키 ----------
+
+    /* ───────────── 키보드 단축키 ───────────── */
+
     onKeyDown(e){
       if (e.code === 'Space'){ this.spaceDown = true; e.preventDefault(); }
 
-      // === Backspace 정책 ===
-      // - 라벨 인풋 편집 중이면 그대로 텍스트 삭제 허용 (return)
-      // - 그 외에는 폴리라인/선에 대해 Backspace는 아무 동작도 하지 않게 함
+      // Backspace는 라벨 인풋 안에서만 동작; 그 외에는 무시(선/점에 영향 X)
       if (e.key === 'Backspace'){
-        if (this.editLabel.visible) return; // 인풋 안에서는 기본동작 허용
-        e.preventDefault();                 // 그 외에는 막아버림(선/경로에 영향 X)
+        if (this.editLabel.visible) return; // 인풋에서 텍스트 삭제 허용
+        e.preventDefault();                 // 그 외 기본동작 차단
         return;
       }
 
-      // === 전역 Undo/Redo (OS 무관) ===
+      // 전역 Undo/Redo (OS 공통)
       const isUndo = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z';
       const isRedo = (e.ctrlKey || e.metaKey) && ((e.shiftKey && e.key.toLowerCase()==='z') || e.key.toLowerCase()==='y');
 
       if (isUndo){
         e.preventDefault();
-        // 그리기 도중에도 Backspace 대신 Ctrl/Cmd+Z로만 점 되돌리기
-        if (this.drawPathMode) this.undoDrawingPathStep();
+        if (this.drawPathMode) this.undoDrawingPathStep(); // 그리기 중엔 점 되돌리기
         else this.undoHistory();
         return;
       }
@@ -768,14 +790,14 @@ window.NetworkPage = {
         return;
       }
 
-      // === 그 외 단축키 ===
+      // 그리기 중 기타 키
       if (this.drawPathMode){
-        // 이전에는 Backspace로 점 되돌렸지만, 이제는 사용하지 않음 (Ctrl/Cmd+Z만)
         if (e.key === 'Escape'){ e.preventDefault(); this.cancelDrawingPath(); return; }
       }
 
       if (this.editLabel.visible) return;
 
+      // F2: 선택 대상 라벨 편집(노드 또는 하천 라벨)
       if (e.key === 'F2' && this.selectedId){
         const nd = this.nodeById(this.selectedId);
         if (nd) this.beginEditLabel('node', this.selectedId);
@@ -786,28 +808,25 @@ window.NetworkPage = {
         }
       }
 
+      // Delete: 삭제(선택 없으면 선택 레이어 전체 삭제)
       if (e.key === 'Delete'){
         e.preventDefault();
         this.deleteSelected();
       }
     },
 
-    onKeyUp(e){                         
-      if (e.code === 'Space') this.spaceDown = false;
-    },
+    onKeyUp(e){ if (e.code === 'Space') this.spaceDown = false; },
 
+    // 폴리라인 점 되돌리기(그리기 중에만; Backspace는 쓰지 않음)
     undoDrawingPathStep(){
       if (!this.drawPathMode || !this.drawingPathId) return;
       const p = this.paths.find(pp=>pp.id===this.drawingPathId);
       if (!p) return;
       p.points.pop();
-      // 점이 0개면 유지해도 되지만, 원하면 자동 취소
-      // if (p.points.length === 0) this.cancelDrawingPath();
     },
-
     cancelDrawingPath(){
       if (!this.drawPathMode || !this.drawingPathId) return;
-      // 비어 있으면 완전히 제거
+      // 점이 하나도 없을 때는 빈 경로 제거
       const idx = this.paths.findIndex(pp=>pp.id===this.drawingPathId);
       if (idx >= 0 && this.paths[idx].points.length === 0){
         this.paths.splice(idx,1);
@@ -815,9 +834,11 @@ window.NetworkPage = {
       this.drawPathMode=false; this.drawingPathId=null;
     },
 
-    // ---------- PNG 저장 ----------
+    /* ───────────── PNG로 내보내기 ───────────── */
+
     exportPNG(){
       const svgEl=this.$refs.svg, rect=svgEl.getBoundingClientRect();
+      // SVG 복제해 일정 크기로 serialize → 이미지화 → 캔버스에 그려 PNG DataURL로 다운로드
       const clone=svgEl.cloneNode(true); clone.setAttribute('width',rect.width); clone.setAttribute('height',rect.height); clone.style.background='#fff';
       const svgData=new XMLSerializer().serializeToString(clone);
       const url=URL.createObjectURL(new Blob([svgData],{type:'image/svg+xml;charset=utf-8'}));
