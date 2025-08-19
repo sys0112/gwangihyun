@@ -34,6 +34,10 @@ window.NetworkPage = {
 
         <!-- PNG로 내보내기 -->
         <button class="btn btn-sm btn-success" @click="exportPNG">PNG로 저장</button>
+        <!-- SHP로 내보내기 -->
+        <button class="btn btn-sm btn-outline-success" @click="exportSHP">SHP로 저장</button>
+        <!-- SHP 불러오기 -->
+        <button class="btn btn-sm btn-outline-primary" @click="importSHP">SHP 불러오기</button>
 
         <!-- 줌 컨트롤 -->
         <div style="margin-left:auto;display:flex;gap:6px;align-items:center;">
@@ -318,8 +322,13 @@ window.NetworkPage = {
       return this.paths.filter(p=>vis.has(p.layerId));
     },
     visibleLinks(){
-      const vis = new Set(this.visibleNodes.map(n=>n.id));
-      return this.links.filter(l => vis.has(l.from) && vis.has(l.to));
+      const layerVis = new Set(this.layers.filter(l=>l.visible && l.kind==='line').map(l=>l.id));
+      const presentNodeIds = new Set(this.nodes.map(n=>n.id));
+      return this.links.filter(l =>
+        layerVis.has(l.layerId) &&
+        presentNodeIds.has(l.from) &&
+        presentNodeIds.has(l.to)
+      );
     },
 
     // SVG 전체 변환(팬+줌)
@@ -388,6 +397,16 @@ window.NetworkPage = {
       const r = this.$refs.svg.getBoundingClientRect();
       const sx = evt.clientX - r.left, sy = evt.clientY - r.top;
       return { x: (sx - this.panX) / this.zoomK, y: (sy - this.panY) / this.zoomK };
+    },
+    ensureValidSelection(){
+      // 현재 selectedId가 실제 객체를 가리키면 true
+      if (this.selectedId) {
+        if (this.nodeById(this.selectedId)) return true;
+        if (this.paths.find(p => p.id === this.selectedId)) return true;
+      }
+      // 아니면 첫 노드 → 없으면 첫 경로 선택
+      this.selectedId = this.nodes[0]?.id || this.paths[0]?.id || null;
+      return !!this.selectedId;
     },
 
     /* ───────────── Undo/Redo 스냅샷 ───────────── */
@@ -765,6 +784,7 @@ window.NetworkPage = {
     /* ───────────── 키보드 단축키 ───────────── */
 
     onKeyDown(e){
+      console.log('keydown', e.key, e.code, e.keyCode, 'selected:', this.selectedId);
       if (e.code === 'Space'){ this.spaceDown = true; e.preventDefault(); }
 
       // Backspace는 라벨 인풋 안에서만 동작; 그 외에는 무시(선/점에 영향 X)
@@ -798,7 +818,10 @@ window.NetworkPage = {
       if (this.editLabel.visible) return;
 
       // F2: 선택 대상 라벨 편집(노드 또는 하천 라벨)
-      if (e.key === 'F2' && this.selectedId){
+      const isF2 = (e.key === 'F2' || e.code === 'F2' || e.keyCode === 113);
+      if (isF2){
+        e.preventDefault();
+        if (!this.ensureValidSelection()) return;
         const nd = this.nodeById(this.selectedId);
         if (nd) this.beginEditLabel('node', this.selectedId);
         else {
@@ -806,7 +829,8 @@ window.NetworkPage = {
           if (p && (this.layerOf(p.layerId).showLabel || p.layerId==='ly_river'))
             this.beginEditLabel('path', this.selectedId);
         }
-      }
+        return;
+      }  
 
       // Delete: 삭제(선택 없으면 선택 레이어 전체 삭제)
       if (e.key === 'Delete'){
@@ -849,6 +873,273 @@ window.NetworkPage = {
         const a=document.createElement('a'); a.href=canvas.toDataURL('image/png'); a.download='diagram.png';
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
       }; img.src=url;
+    },
+
+    /* ───────────── SHP로 내보내기 ───────────── */
+    exportSHP(){
+      // 1) 노드 → POINT (중심 좌표 사용)
+      const pointFeatures = this.nodes.map(nd => {
+        const x = nd.x + nd.w/2;
+        const y = nd.y + this.labelBaseY(nd);
+        return {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [x, y] },
+          properties: {
+            id: nd.id,
+            layerId: nd.layerId,
+            type: nd.type,
+            label: nd.label ?? ''
+          }
+        };
+      });
+
+      // 2) 경로(paths) → LINESTRING
+      const lineFeaturesFromPaths = this.paths
+        .filter(p => (p.points && p.points.length >= 2))
+        .map(p => ({
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: p.points.map(pt => [pt.x, pt.y])
+          },
+          properties: {
+            id: p.id,
+            layerId: p.layerId,
+            label: p.label ?? '',
+            kind: 'path'
+          }
+        }));
+
+      // 3) 링크(노드↔노드) → LINESTRING
+      const nodeById = id => this.nodes.find(n => n.id === id);
+      const lineFeaturesFromLinks = this.links
+        .map(ln => {
+          const a = nodeById(ln.from), b = nodeById(ln.to);
+          if (!a || !b) return null;
+          const ax = a.x + a.w/2, ay = a.y + this.labelBaseY(a);
+          const bx = b.x + b.w/2, by = b.y + this.labelBaseY(b);
+          return {
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates: [[ax, ay], [bx, by]] },
+            properties: {
+              id: ln.id,
+              layerId: ln.layerId,
+              from: ln.from,
+              to: ln.to,
+              kind: 'link'
+            }
+          };
+        })
+        .filter(Boolean);
+
+      const pointsGeoJSON = {
+        type: 'FeatureCollection',
+        name: 'nodes',
+        crs: { type: 'name', properties: { name: 'LOCAL_CS Canvas Units' } },
+        features: pointFeatures
+      };
+      const linesGeoJSON = {
+        type: 'FeatureCollection',
+        name: 'lines',
+        crs: { type: 'name', properties: { name: 'LOCAL_CS Canvas Units' } },
+        features: [...lineFeaturesFromPaths, ...lineFeaturesFromLinks]
+      };
+
+      // Electron IPC 호출 → 메인 프로세스가 Shapefile ZIP 저장
+      window.ShapefileAPI.exportEditedShapefile({ pointsGeoJSON, linesGeoJSON })
+        .catch(err => alert('SHP 저장 중 오류: ' + (err?.message || err)));
+    },
+    /* ───────────── SHP 불러오기 ───────────── */
+    fitToContent(){
+      // 1) 바운딩 박스 계산
+      let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
+
+      // 노드: 도형 외곽
+      this.nodes.forEach(nd => {
+        minX = Math.min(minX, nd.x);
+        minY = Math.min(minY, nd.y);
+        maxX = Math.max(maxX, nd.x + nd.w);
+        maxY = Math.max(maxY, nd.y + nd.h);
+      });
+
+      // 경로: 각 점
+      this.paths.forEach(p => {
+        (p.points||[]).forEach(pt => {
+          minX = Math.min(minX, pt.x);
+          minY = Math.min(minY, pt.y);
+          maxX = Math.max(maxX, pt.x);
+          maxY = Math.max(maxY, pt.y);
+        });
+      });
+
+      // 링크: 양끝 노드의 중심점
+      this.links.forEach(ln => {
+        const from = this.nodes.find(n=>n.id===ln.from);
+        const to   = this.nodes.find(n=>n.id===ln.to);
+        if (!from || !to) return;
+        const c1 = { x: from.x + from.w/2, y: from.y + this.labelBaseY(from) };
+        const c2 = { x: to.x   + to.w/2,   y: to.y   + this.labelBaseY(to)   };
+        minX = Math.min(minX, c1.x, c2.x);
+        minY = Math.min(minY, c1.y, c2.y);
+        maxX = Math.max(maxX, c1.x, c2.x);
+        maxY = Math.max(maxY, c1.y, c2.y);
+      });
+
+      if (!isFinite(minX) || !isFinite(minY) || !isFinite(maxX) || !isFinite(maxY)) {
+        // 비어있으면 리셋만
+        this.resetZoom();
+        return;
+      }
+
+      // 2) 패딩과 크기
+      const padding = 40;
+      const bboxW = Math.max(1, (maxX - minX));
+      const bboxH = Math.max(1, (maxY - minY));
+
+      const svgEl = this.$refs.svg;
+      const r = svgEl.getBoundingClientRect();
+      const viewW = Math.max(1, r.width  - padding*2);
+      const viewH = Math.max(1, r.height - padding*2);
+
+      // 3) 스케일과 팬 계산
+      const k = Math.min(viewW / bboxW, viewH / bboxH);
+      this.zoomK = Math.max(0.3, Math.min(5, k));
+
+      // 왼쪽 위가 (minX, minY) 가 되도록 pan, 패딩 반영
+      this.panX = padding - minX * this.zoomK;
+      this.panY = padding - minY * this.zoomK;
+    },
+    async importSHP(){
+      try {
+        const res = await window.ShapefileAPI.loadShapefileZip(); // 파일선택 다이얼로그가 뜸
+        if (!res?.ok) return;
+
+        const nodesFC = res.nodesGeoJSON || { type:'FeatureCollection', features:[] };
+        const linesFC = res.linesGeoJSON || { type:'FeatureCollection', features:[] };
+
+        // ── 레이어 헬퍼: 존재하지 않는 layerId를 현재 레이어로 매핑
+        const nodeLayers = this.layers.filter(l => l.kind === 'node');
+        const lineLayers = this.layers.filter(l => l.kind === 'line');
+        const firstNodeLayerId = nodeLayers[0]?.id || 'ly_resv';
+        const firstLineLayerId = lineLayers[0]?.id || 'ly_river';
+        const hasLayer = (id) => !!this.layers.find(l => l.id === id);
+        const mapNodeLayer = (id) => hasLayer(id) ? id : firstNodeLayerId;
+        const mapLineLayer = (id) => hasLayer(id) ? id : firstLineLayerId;
+
+        // 1) nodes: POINT → our node model 복원
+        //    저장 시 centerX, centerY로 썼으므로, 복원 시 x,y(좌상단)는 중심에서 역산
+        //    w,h는 타입별 기본값을 사용
+        const sizeMap = { rect:[88,44], tri:[96,52], circle:[36,36], diamond:[44,44], star:[32,32], text:[120,24] };
+
+        const importedNodes = (nodesFC.features || [])
+          .filter(f => f?.geometry?.type === 'Point')
+          .map(f => {
+            const [cx, cy] = f.geometry.coordinates;
+            const p = f.properties || {};
+            const type = p.type || 'rect';
+            const layerId = mapNodeLayer(p.layerId || firstNodeLayerId);
+            const label = p.label || '';
+            const id = p.id || ('n' + Math.random().toString(36).slice(2,8));
+
+            const [w,h] = sizeMap[type] || [88,44];
+
+            // labelBaseY와 동일한 로직 필요 (노드 중심 y = y + labelBaseY)
+            const labelBaseY = (ndType, height) => {
+              if (ndType === 'rect') return height/2;
+              if (ndType === 'tri')  return height*0.7;
+              // circle/diamond/star/text 기본
+              return height/2;
+            };
+            const by = labelBaseY(type, h);
+
+            const x = cx - w/2;
+            const y = cy - by;
+
+            // hollow는 저장시 circle hollow만 true였을 수 있음
+            const hollow = p.hollow ? true : undefined;
+
+            return { id, type, x, y, w, h, label, layerId, labelDx:0, labelDy:0, ...(hollow ? {hollow:true}: {}) };
+          });
+
+        // 2) lines: LINESTRING → paths/links 분배
+        //    저장 시 properties.kind = 'path' | 'link'
+        //    link는 properties.from / to 있었음 → 그대로 복원 시도
+        const importedPaths = [];
+        const importedLinks = [];
+
+        (linesFC.features || []).forEach(f => {
+          if (f?.geometry?.type !== 'LineString') return;
+          const coords = f.geometry.coordinates || [];
+          const prop = f.properties || {};
+          const layerId = mapLineLayer(prop.layerId || firstLineLayerId);
+          if (prop.kind === 'link') {
+            // 링크: from/to가 있으면 그대로 사용
+            if (prop.from && prop.to) {
+              importedLinks.push({
+                id: prop.id || ('l' + Math.random().toString(36).slice(2,8)),
+                from: prop.from,
+                to: prop.to,
+                layerId
+              });
+            }
+          } else {
+            // 경로: points로 변환
+            const points = coords.map(([x,y]) => ({x,y}));
+            importedPaths.push({
+              id: prop.id || ('p' + Math.random().toString(36).slice(2,8)),
+              layerId,
+              points,
+              label: prop.label || '',
+              // labelPos는 없으면 자동계산되므로 생략
+            });
+          }
+        });
+
+        // 3) 상태에 반영 (Undo 스냅샷 포함)
+        this.pushHistory();
+        this.nodes = importedNodes;
+        this.paths = importedPaths;
+        this.links = importedLinks;
+        console.log('[SHP] imported counts:', this.nodes.length, this.paths.length, this.links.length);
+        this.selectedId = this.nodes[0]?.id || this.paths[0]?.id || null;
+        this.seq = 1 + Math.max(
+          0,
+          ...this.nodes.map(n => parseInt(String(n.id).replace(/\D/g,''))||0),
+          ...this.paths.map(p => parseInt(String(p.id).replace(/\D/g,''))||0),
+          ...this.links.map(l => parseInt(String(l.id).replace(/\D/g,''))||0)
+        );
+
+        // ── 관련 레이어 가시성 ON
+        const usedLayerIds = new Set([
+          ...this.nodes.map(n => n.layerId),
+          ...this.paths.map(p => p.layerId),
+          ...this.links.map(l => l.layerId),
+        ]);
+        this.layers.forEach(ly => { if (usedLayerIds.has(ly.id)) ly.visible = true; });
+
+        // (선택) 링크 ID 자동수선: from/to가 없는 경우, 가장 가까운 노드를 찾아 매칭
+        this.links = this.links.map(ln => {
+          const hasFrom = this.nodes.some(n=>n.id===ln.from);
+          const hasTo   = this.nodes.some(n=>n.id===ln.to);
+          if (hasFrom && hasTo) return ln;
+          // 좌표가 없으니 근접 매칭은 어려움 → 우선 존재하는 첫 두 노드로 연결
+          if (this.nodes.length >= 2){
+            return { ...ln, from: this.nodes[0].id, to: this.nodes[1].id };
+          }
+          return ln;
+        });
+
+        // ── 뷰 맞춤
+        await this.$nextTick();
+        this.fitToContent();
+
+        // 첫 스냅샷
+        this.pushHistory();
+        alert('SHP 불러오기 완료');
+      } catch (err) {
+        console.error(err);
+        alert('SHP 불러오기 중 오류: ' + (err?.message || err));
+      }
     },
   },
 };
