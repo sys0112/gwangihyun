@@ -10,30 +10,41 @@ window.AnalysisPage = {
           <div class="row mb-2">
             <div class="col-md-3">
               <label class="form-label">수요처</label>
-              <select class="form-select form-select-sm">
+              <select class="form-select form-select-sm" v-model="demand">
                 <option>선택</option>
-                <option>수요처 A</option>
-                <option>수요처 B</option>
+                <option>생활</option>
+                <option>공업</option>
+                <option>농업</option>
               </select>
             </div>
             <div class="col-md-3">
               <label class="form-label">분석기간</label>
               <div class="d-flex align-items-center">
-                <input type="number" class="form-control form-control-sm text-center me-1" id="startYear" placeholder="시작년도" min="2000" max="2100" />
+                <input type="number" class="form-control form-control-sm text-center me-1" id="startYear" v-model.number="startYear" placeholder="시작년도" min="2000" max="2100" />
                 <span class="mx-1">~</span>
-                <input type="number" class="form-control form-control-sm text-center ms-1" id="endYear" placeholder="종료년도" min="2000" max="2100" />
+                <input type="number" class="form-control form-control-sm text-center ms-1" id="endYear" v-model.number="endYear" placeholder="종료년도" min="2000" max="2100" />
               </div>
             </div>
             <div class="col-md-3">
-              <label class="form-label">시나리오</label>
-              <select class="form-select form-select-sm">
-                <option>시나리오1</option>
-                <option>시나리오2</option>
+              <label class="form-label">구역</label>
+              <select class="form-select form-select-sm" v-model="region">
+                <option>고흥군</option>
+                <option>곡성군</option>
+                <option>광양시</option>
+                <option>구례군</option>
+                <option>남원시</option>
+                <option>보성군</option>
+                <option>순창군</option>
+                <option>순천시</option>
+                <option>여수시</option>
+                <option>임실군</option>
+                <option>하동군</option>
               </select>
             </div>
             <div class="col-md-3">
               <label class="form-label">대안</label>
-              <select class="form-select form-select-sm">
+              <select class="form-select form-select-sm" v-model="alt">
+                <option>대안0</option>
                 <option>대안1</option>
                 <option>대안2</option>
               </select>
@@ -45,11 +56,11 @@ window.AnalysisPage = {
             <div class="col-md-3">
               <label class="form-label">표준화 방법</label>
               <div class="form-check">
-                <input class="form-check-input" type="radio" name="std" id="zscore" />
+                <input class="form-check-input" type="radio" name="std" id="zscore" value="Z-score" v-model="stdMethod"/>
                 <label class="form-check-label" for="zscore">Z-score</label>
               </div>
               <div class="form-check">
-                <input class="form-check-input" type="radio" name="std" id="rescaling" />
+                <input class="form-check-input" type="radio" name="std" id="rescaling" value="Rescaling" v-model="stdMethod"/>
                 <label class="form-check-label" for="rescaling">Rescaling</label>
               </div>
               <!--<div class="form-check">
@@ -81,18 +92,14 @@ window.AnalysisPage = {
         </div>
 
         <!-- 🔻 3분할 그리드 -->
-        <div class="d-flex justify-content-between" style="gap: 10px;">
-          <div class="flex-fill border rounded">
+        <div class="d-flex flex-column" style="gap: 10px;">
+          <div class="border rounded">
             <div class="p-1 bg-light border-bottom fw-bold">인자 목록</div>
             <div id="grid-rawdata" style="height: 250px;"></div>
           </div>
-          <div class="flex-fill border rounded">
-            <div class="p-1 bg-light border-bottom fw-bold">분야 매핑</div>
+          <div class="border rounded">
+            <div class="p-1 bg-light border-bottom fw-bold">결과</div>
             <div id="grid-category" style="height: 250px;"></div>
-          </div>
-          <div class="flex-fill border rounded">
-            <div class="p-1 bg-light border-bottom fw-bold">가중치 설정</div>
-            <div id="grid-weight" style="height: 250px;"></div>
           </div>
         </div>
       </div>
@@ -115,7 +122,7 @@ window.AnalysisPage = {
           -->
           <label class="form-label fw-bold">가중치 방식</label>
           <div class="form-check">
-            <input class="form-check-input" type="radio" name="weight" id="equal" />
+            <input class="form-check-input" type="radio" name="weight" id="equal" value="동일가중치" v-model="weightMethod"/>
             <label class="form-check-label" for="equal">동일가중치</label>
           </div>
           <!--
@@ -132,8 +139,12 @@ window.AnalysisPage = {
 
         <!-- 버튼 -->
         <div class="d-grid gap-2">
-          <button class="btn btn-primary btn-sm">분석 실행</button>
+          <button class="btn btn-primary btn-sm" @click="runAnalysis">분석 실행</button>
           <button class="btn btn-secondary btn-sm" @click="confirmReset">설정 초기화</button>
+          <div class="small text-muted mt-2">로그</div>
+          <div class="scroll-box" style="max-height: 300px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 5px; padding: 10px; margin-top: 10px;">
+            <div id="logArea" class="small text-muted mt-2"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -143,6 +154,7 @@ window.AnalysisPage = {
   },
   mounted() {
     setTimeout(() => {
+        this.updateLogDisplay();
         console.log("랜더링");
         this.initRawDataGrid();
         console.log("✅ initRawDataGrid 호출됨");
@@ -185,6 +197,45 @@ window.AnalysisPage = {
           { title: "분야명", field: "category", editor: "input" }
         ]
         });
+    },
+    async runAnalysis() {
+      const ts = new Date().toLocaleString('ko-KR', { hour12: false, timeZone: 'Asia/Seoul' });
+      const cond = `${this.demand}, ${this.region},${this.alt}, ${this.stdMethod}, ${this.weightMethod}`;
+      const logLine = `[${ts}] 분석 | ${cond}`;
+      console.log(logLine);
+      
+      // 기존 로그 불러오기
+      let logs = JSON.parse(localStorage.getItem('analysisLogs') || '[]');
+      
+      // 새 로그 추가
+      logs.push(logLine);
+      
+      // 로컬 스토리지에 저장
+      localStorage.setItem('analysisLogs', JSON.stringify(logs));
+      
+      // 화면에 표시
+      this.updateLogDisplay();
+      
+      this.lastLog = logLine;
+      
+      // try { ... } catch 블록은 그대로 유지
+    },
+    
+    // 로그 표시 함수 추가
+    updateLogDisplay() {
+      const logArea = document.getElementById("logArea");
+      const logs = JSON.parse(localStorage.getItem('analysisLogs') || '[]');
+      
+      // 로그 영역 비우고 다시 채우기
+      logArea.innerHTML = '';
+      
+      // 각 로그 항목을 추가
+      logs.forEach(log => {
+        const logItem = document.createElement('div');
+        logItem.textContent = log;
+        logItem.classList.add('log-item', 'mb-1');
+        logArea.appendChild(logItem);
+      });
     },
     async initWeightGrid() {
         const data = await window.DB.getWeightData();

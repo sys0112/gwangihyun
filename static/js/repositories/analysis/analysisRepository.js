@@ -1,5 +1,5 @@
 // repositories/basinDetailRepository.js
-const { logQuery } = require('../utils/logger');
+const { logQuery, logError } = require('../utils/logger');
 
 module.exports = (db, ipcMain) => {
     ipcMain.handle('analysis:getRawData', () => {
@@ -8,10 +8,12 @@ module.exports = (db, ipcMain) => {
         return new Promise((resolve, reject) => {
             db.all(query, (err, rows) => {
                 if (err) {
+                    //console.error('analysis:getRawData', err);
                     logError('analysis:getRawData', err);
                     reject(err);
                 } else {
                     resolve(rows);
+                    console.error('테이블 raw_data', rows);
                 }
             });
         });
