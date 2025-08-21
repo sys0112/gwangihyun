@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('DB', {
     getRawData: () => ipcRenderer.invoke('analysis:getRawData'),
     getCategoryData: () => ipcRenderer.invoke('analysis:getCategoryData'),
     getWeightData: () => ipcRenderer.invoke('analysis:getWeightData'),
+    getSggList: () => ipcRenderer.invoke('analysis:getSggList'),
 });
 
 contextBridge.exposeInMainWorld('ShapefileAPI', {

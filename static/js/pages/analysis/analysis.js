@@ -26,19 +26,13 @@ window.AnalysisPage = {
               </div>
             </div>
             <div class="col-md-3">
-              <label class="form-label">구역</label>
-              <select class="form-select form-select-sm" v-model="region">
-                <option>고흥군</option>
-                <option>곡성군</option>
-                <option>광양시</option>
-                <option>구례군</option>
-                <option>남원시</option>
-                <option>보성군</option>
-                <option>순창군</option>
-                <option>순천시</option>
-                <option>여수시</option>
-                <option>임실군</option>
-                <option>하동군</option>
+              <label class="form-label">시군구</label>
+                 <select class="form-select form-select-sm" v-model="region">
+                  <option value="">시군구 선택</option>
+                  <option v-for="s in sggOptions" :key="s.bjcd" :value="s.bjcd">
+                    {{ s.name }}
+                  </option>
+                </select>
               </select>
             </div>
             <div class="col-md-3">
@@ -160,6 +154,7 @@ window.AnalysisPage = {
         console.log("✅ initRawDataGrid 호출됨");
         this.initCategoryGrid();
         this.initWeightGrid();
+        this.loadSggOptions();
     }, 300);  // 100~300ms 정도로 시작
   },
   methods: {
@@ -197,6 +192,15 @@ window.AnalysisPage = {
           { title: "분야명", field: "category", editor: "input" }
         ]
         });
+    },
+    async loadSggOptions() {
+      try {
+        const rows = await window.DB.getSggList(); // [{bjcd:'1111000000', name:'종로구'}, ...]
+        this.sggOptions = rows || [];
+      } catch (e) {
+        console.error("getSggList 실패:", e);
+        this.sggOptions = [];
+      }
     },
     async runAnalysis() {
       const ts = new Date().toLocaleString('ko-KR', { hour12: false, timeZone: 'Asia/Seoul' });

@@ -38,6 +38,6 @@ temp/
 /sample/style1/
 
 *.zip
-db/
+# db/
 
-*.db
+# *.db

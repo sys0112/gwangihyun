@@ -49,4 +49,22 @@ module.exports = (db, ipcMain) => {
         });
     });
 
+    ipcMain.handle('analysis:getSggList', () => {
+        const query = `
+          SELECT bjcd, name
+            FROM sgg
+           ORDER BY name
+        `;
+        return new Promise((resolve, reject) => {
+          db.all(query, (err, rows) => {
+            if (err) {
+              console.error('analysis:getSggList error:', err);
+              reject(err);
+            } else {
+              resolve(rows);
+            }
+          });
+        });
+      });
+
 };
