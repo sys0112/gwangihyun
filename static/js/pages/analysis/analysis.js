@@ -33,7 +33,6 @@ window.AnalysisPage = {
                     {{ s.name }}
                   </option>
                 </select>
-              </select>
             </div>
             <div class="col-md-3">
               <label class="form-label">대안</label>
@@ -197,6 +196,7 @@ window.AnalysisPage = {
       try {
         const rows = await window.DB.getSggList(); // [{bjcd:'1111000000', name:'종로구'}, ...]
         this.sggOptions = rows || [];
+        console.log("sgg 성공",this.sggOptions);
       } catch (e) {
         console.error("getSggList 실패:", e);
         this.sggOptions = [];
