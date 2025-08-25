@@ -11,7 +11,6 @@ window.AnalysisPage = {
             <div class="col-md-3">
               <label class="form-label">수요처</label>
               <select class="form-select form-select-sm" v-model="demand">
-                <option>선택</option>
                 <option>생활</option>
                 <option>공업</option>
                 <option>농업</option>
@@ -63,6 +62,75 @@ window.AnalysisPage = {
             </div>
             
             <div class="col-md-3">
+              <label class="form-label">사용자정의(가중치)</label>
+              <div class="d-flex align-items-center">
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" 
+                        type="checkbox" 
+                        id="01" />
+                  <label class="form-check-label" for="01">rel</label>
+                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text01" style="width:80px;" />
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" 
+                        type="checkbox" 
+                        id="02" />
+                  <label class="form-check-label" for="02">time_Rel</label>
+                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text02" style="width:80px;" />
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" 
+                        type="checkbox" 
+                        id="03"  />
+                  <label class="form-check-label" for="03">res</label>
+                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text03" style="width:80px;" />
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" 
+                        type="checkbox" 
+                        id="04"  />
+                  <label class="form-check-label" for="04">Vul</label>
+                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text04" style="width:80px;" />
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" 
+                        type="checkbox" 
+                        id="05" />
+                  <label class="form-check-label" for="05">maxVul</label>
+                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text05" style="width:80px;" />
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" 
+                        type="checkbox" 
+                        id="06" />
+                  <label class="form-check-label" for="06">economics</label>
+                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text06" style="width:80px;" />
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" 
+                        type="checkbox" 
+                        id="07" />
+                  <label class="form-check-label" for="07">energy_Use</label>
+                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text07" style="width:80px;" />
+                </div>
+                <!-- <div class="form-check form-check-inline">
+                  <input class="form-check-input" 
+                        type="checkbox" 
+                        id="08" />
+                  <label class="form-check-label" for="08">T-N</label>
+                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text08" style="width:80px;" />
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" 
+                        type="checkbox" 
+                        id="09" />
+                  <label class="form-check-label" for="09">FAI</label>
+                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text09" style="width:80px;" />
+                </div> -->
+              </div>
+            </div>
+
+            <div class="col-md-3">
               <!--
               <label class="form-label">수식 선택</label>
               
@@ -76,10 +144,7 @@ window.AnalysisPage = {
               </div>
               -->
             </div>
-            <div class="col-md-6">
-              <label class="form-label">분석 메모</label>
-              <input class="form-control form-control-sm" />
-            </div>
+            
           </div>
 
         </div>

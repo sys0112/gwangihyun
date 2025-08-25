@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('DB', {
     getCategoryData: () => ipcRenderer.invoke('analysis:getCategoryData'),
     getWeightData: () => ipcRenderer.invoke('analysis:getWeightData'),
     getSggList: () => ipcRenderer.invoke('analysis:getSggList'),
+    getZscore: () => ipcRenderer.invoke('result:save-zscore'),
 });
 
 contextBridge.exposeInMainWorld('ShapefileAPI', {
