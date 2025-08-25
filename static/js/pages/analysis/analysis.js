@@ -27,9 +27,9 @@ window.AnalysisPage = {
             </div>
             <div class="col-md-3">
               <label class="form-label">시군구</label>
-                 <select class="form-select form-select-sm" v-model="region">
+                <select class="form-select form-select-sm" v-model="region">
                   <option value="">시군구 선택</option>
-                  <option v-for="s in sggOptions" :key="s.bjcd" :value="s.bjcd">
+                  <option v-for="(s, i) in sggOptions" :key="s.bjcd || i" :value="s.bjcd">
                     {{ s.name }}
                   </option>
                 </select>
@@ -143,7 +143,9 @@ window.AnalysisPage = {
     </div>
   `,
   data() {
-    return {};
+    return {
+      sggOptions: [],
+    };
   },
   mounted() {
     setTimeout(() => {
@@ -194,11 +196,15 @@ window.AnalysisPage = {
     },
     async loadSggOptions() {
       try {
-        const rows = await window.DB.getSggList(); // [{bjcd:'1111000000', name:'종로구'}, ...]
-        this.sggOptions = rows || [];
-        console.log("sgg 성공",this.sggOptions);
+        const rows = await window.DB.getSggList();
+        // 문자열로 정규화(안전)
+        this.sggOptions = (rows || []).map(r => ({
+          bjcd: String(r.bjcd),
+          name: String(r.name),
+        }));
+        console.log('sgg 성공', this.sggOptions.length);
       } catch (e) {
-        console.error("getSggList 실패:", e);
+        console.error('getSggList 실패:', e);
         this.sggOptions = [];
       }
     },
