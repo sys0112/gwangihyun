@@ -1,6 +1,18 @@
 // repositories/basinDetailRepository.js
 const { logQuery, logError } = require('../utils/logger');
 
+const PARAM_COL_MAP = {
+  '01': 'param_rel',
+  '02': 'param_time_rel',
+  '03': 'param_res',
+  '04': 'param_vul',
+  '05': 'param_max_vul',
+  '06': 'param_economics',
+  '07': 'param_energy_use',
+  '08': 'param_t_n',
+  '09': 'param_fai',
+};
+
 module.exports = (db, ipcMain) => {
     ipcMain.handle('analysis:getRawData', () => {
         const query = 'SELECT * FROM raw_data';
@@ -67,242 +79,170 @@ module.exports = (db, ipcMain) => {
         });
     });
 
-    ipcMain.handle('save-zscore', async (event, data, tableName) => {
-        const filePath = path.join(__dirname, 'data.db');
-        //if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-      
-        const db = new sqlite3.Database(filePath);
-      
-        return new Promise((resolve, reject) => {
-          const keys = Object.keys(data[0]);
-          const dropSQL = `DROP TABLE IF EXISTS "${tableName}";`;
-          const createSQL = `CREATE TABLE "${tableName}" (${keys.map(k => `"${k}" TEXT`).join(', ')});`;
-          const insertSQL = `INSERT INTO "${tableName}"  (${keys.map(k => `"${k}"`).join(', ')}) VALUES (${keys.map(() => '?').join(', ')});`;
-      
-          db.serialize(() => {
-            db.run(dropSQL);
-            db.run(createSQL);
-            const stmt = db.prepare(insertSQL);
-            data.forEach(row => stmt.run(keys.map(k => row[k])));
-            stmt.finalize();
-            db.close(() => resolve('완료'));
-          });
+    ipcMain.handle('result:run', async (_evt, results) => {
+      const {
+        demand,        // = supplier_code
+        startYear,
+        endYear,
+        sgg,           // = sgg_code
+        stdMethod,     // 'Z-score' | 'Rescaling'
+        paramMethod = []  // ['01','03', ...]  ← 체크된 것만
+      } = results || {};
+  
+      if (!demand || !startYear || !endYear || !sgg || !stdMethod || !paramMethod.length) {
+        throw new Error('필수 조회 조건이 누락되었습니다.');
+      }
+  
+     
+      // 선택된 param만 처리
+      const selectedParams = paramMethod.filter(p => PARAM_COL_MAP[p]);
+
+      console.log("selectedParams//", selectedParams);
+  
+      // 0) result 테이블 준비 (없으면 생성)
+      await runAsync(db, `
+        CREATE TABLE IF NOT EXISTS result (
+          period INTEGER,
+          supplier_code TEXT,
+          alt_code TEXT,
+          sgg_code TEXT,
+  
+          param_rel REAL,
+          param_time_rel REAL,
+          param_res REAL,
+          param_vul REAL,
+          param_max_vul REAL,
+          param_economics REAL,
+          param_energy_use REAL,
+          param_t_n REAL,
+          param_fai REAL
+        )
+      `);
+  
+      await runAsync(db, 'BEGIN');
+
+      console.log("ㅋㅋㅋㅋ");
+      try {
+        // 1) 통계값(평균/표준편차/최대/최소) — param별로 한 번에
+        const placeholders = selectedParams.map(() => '?').join(',');
+        const statRows = await allAsync(db, `
+          SELECT 
+            param,
+            AVG(value) AS avg_value,
+            /* 표준편차: sqrt(E[x^2]-E[x]^2) */
+            CASE 
+              WHEN COUNT(*) > 1 THEN sqrt(AVG(value * value) - AVG(value) * AVG(value))
+              ELSE 0
+            END AS stdev_value,
+            MAX(value) AS max_value,
+            MIN(value) AS min_value
+          FROM analysis
+          WHERE supplier_code = ?
+            AND sgg_code = ?
+            AND period BETWEEN ? AND ?
+            AND param IN (${placeholders})
+          GROUP BY param
+        `, [demand, sgg, startYear, endYear, ...selectedParams]);
+          
+        console.log(statRows, "ㅋㅋㅋㅋ");
+
+        const statMap = {};
+        statRows.forEach(r => {
+          statMap[String(r.param).padStart(2, '0')] = {
+            avg:  Number(r.avg_value || 0),
+            stdev:Number(r.stdev_value || 0),
+            max:  Number(r.max_value || 0),
+            min:  Number(r.min_value || 0),
+          };
         });
-    });
-    ipcMain.handle('save-rescaling', async (event, data, tableName) => {
-        const filePath = path.join(__dirname, 'aaa.db');
-        const db = new sqlite3.Database(filePath);
-      
-        return new Promise((resolve, reject) => {
-          const keys = Object.keys(data[0]);
-          const dropSQL = `DROP TABLE IF EXISTS "${tableName}";`;
-          const createSQL = `CREATE TABLE "${tableName}" (${keys.map(k => `"${k}" TEXT`).join(', ')});`;
-          const insertSQL = `INSERT INTO "${tableName}" (${keys.map(k => `"${k}"`).join(', ')}) VALUES (${keys.map(() => '?').join(', ')});`;
-      
-          db.serialize(() => {
-            db.run(dropSQL);
-            db.run(createSQL);
-            const stmt = db.prepare(insertSQL);
-            data.forEach(row => stmt.run(keys.map(k => row[k])));
-            stmt.finalize();
-            db.close(() => resolve('완료'));
-          });
-        });
-    });
-    ipcMain.handle('calculate-final-score', async (event, count) => {
-        const filePath = path.join(__dirname, 'aaa.db');
-        console.log("DB Path:", filePath);
-        const db = new sqlite3.Database(filePath);
-      
-        const fullTableNames = [
-          'sample1Eco_zscore',
-          'sample1Ener_zscore',
-          'sample1FAI_zscore',
-          'sample1MVul_zscore',
-          'sample1Rel_zscore',
-          'sample1Res_zscore',
-          'sample1TRel_zscore',
-          'sample1Tn_zscore',
-          'sample1Vul_zscore'
-        ];
-      
-         // ✅ 입력된 개수만큼 자르기
-        const tableNames = fullTableNames.slice(0, parseInt(count || fullTableNames.length));
-      
-      
-        return new Promise((resolve, reject) => {
-          db.serialize(() => {
-            db.all(`SELECT * FROM "${tableNames[0]}"`, async (err, baseRows) => {
-              if (err) return reject(err);
-      
-              const result = [];
-      
-              // 숫자만 평균낼 컬럼 추출
-              const valueKeys = Object.keys(baseRows[0]).filter(
-                k => !['year', '년도', 'name'].includes(k.toLowerCase())
-              );
-      
-              for (let i = 0; i < baseRows.length; i++) {
-                // const newRow = { year: baseRows[i].year ?? baseRows[i].년도 ?? '', name: baseRows[i].name ?? '' };
-                const row = baseRows[i];
-                const yearKey = Object.keys(row).find(k => k.toLowerCase() === 'year');
-      
-                const newRow = {
-                  year: row[yearKey] ?? ''
-                };
-      
-                for (const col of valueKeys) {
-                  let sum = 0;
-                  //let count = 0;
-      
-                  for (const table of tableNames) {
-                    const value = await new Promise((res) => {
-                      db.get(`SELECT "${col}" FROM "${table}" LIMIT 1 OFFSET ${i}`, (e, r) => {
-                        if (e || !r || r[col] == null) res(0);
-                        else res(parseFloat(r[col]) || 0);
-                      });
-                    });
-                    sum += value;
-                  }
-      
-                  //newRow[col] = (count === 0 ? 0 : (sum / count)).toFixed(6);
-                  newRow[col] = (sum / tableNames.length).toFixed(6);
-                }
-      
-                result.push(newRow);
-              }
-      
-              // 테이블 저장
-              const allKeys = Object.keys(result[0]);
-              const dropSQL = `DROP TABLE IF EXISTS sample1_final_score;`;
-              const createSQL = `CREATE TABLE sample1_final_score (${allKeys.map(k => `"${k}" TEXT`).join(', ')});`;
-              const insertSQL = `INSERT INTO sample1_final_score (${allKeys.map(k => `"${k}"`).join(', ')}) VALUES (${allKeys.map(() => '?').join(', ')});`;
-      
-              // db.run(dropSQL);
-              // db.run(createSQL);
-              // const stmt = db.prepare(insertSQL);
-              // result.forEach(r => stmt.run(allKeys.map(k => r[k])));
-              // stmt.finalize();
-      
-              // db.close(err => {
-              //   if (err) reject(err);
-              //   else resolve('sample1_final_score 저장 완료');
-              // });
-              db.run(dropSQL, () => {
-                db.run(createSQL, () => {
-                  const stmt = db.prepare(insertSQL);
-                  for (const r of result) {
-                    stmt.run(allKeys.map(k => r[k]));
-                  }
-                  stmt.finalize(() => {
-                    db.close(err => {
-                      if (err) reject(err);
-                      else resolve(`sample1_final_score 저장 완료 (${tableNames.length}개 사용)`);
-                    });
-                  });
-                });
-              });
+  
+        // 2) 대상 raw 행 조회
+        const rawRows = await allAsync(db, `
+          SELECT period, supplier_code, alt_code, sgg_code, param, value
+          FROM analysis
+          WHERE supplier_code = ?
+            AND sgg_code = ?
+            AND period BETWEEN ? AND ?
+            AND param IN (${placeholders})
+          ORDER BY period, alt_code, sgg_code, param
+        `, [demand, sgg, startYear, endYear, ...selectedParams]);
+  
+        // 3) (period, supplier_code, alt_code, sgg_code) 키로 피벗
+        const pivot = new Map(); // key -> rowObj
+  
+        for (const row of rawRows) {
+          const key = `${row.period}|${row.supplier_code}|${row.alt_code}|${row.sgg_code}`;
+          const pcode = String(row.param).padStart(2, '0');
+          const stats = statMap[pcode] || { avg:0, stdev:0, max:0, min:0 };
+  
+          // Z-score / Rescaling 계산
+          let calc = 0;
+          if (stdMethod === 'Z-score') {
+            calc = (stats.stdev === 0) ? 0 : (Number(row.value) - stats.avg) / stats.stdev;
+          } else if (stdMethod === 'Rescaling') {
+            const range = (stats.max - stats.min);
+            calc = (range === 0) ? 0 : (Number(row.value) - stats.min) / range;
+          } else {
+            calc = 0;
+          }
+  
+          // 행 준비
+          if (!pivot.has(key)) {
+            pivot.set(key, {
+              period: row.period,
+              supplier_code: row.supplier_code,
+              alt_code: row.alt_code,
+              sgg_code: row.sgg_code,
+              // param 컬럼들은 필요 시 채워짐
             });
-          });
-        });
-    });
-    ipcMain.handle('calculate-final-score-rescaled', async (event, count) => {
-        const filePath = path.join(__dirname, 'aaa.db');
-        console.log("DB Path:", filePath);
-        const db = new sqlite3.Database(filePath);
-      
-        const fullTableNames = [
-          'sample1Eco_rescaling',
-          'sample1Ener_rescaling',
-          'sample1FAI_rescaling',
-          'sample1MVul_rescaling',
-          'sample1Rel_rescaling',
-          'sample1Res_rescaling',
-          'sample1TRel_rescaling',
-          'sample1Tn_rescaling',
-          'sample1Vul_rescaling'
-        ];
-      
-        // ✅ 입력된 개수만큼 자르기
-        const tableNames = fullTableNames.slice(0, parseInt(count || fullTableNames.length));
-      
-      
-        return new Promise((resolve, reject) => {
-          db.serialize(() => {
-            db.all(`SELECT * FROM "${tableNames[0]}"`, async (err, baseRows) => {
-              if (err) return reject(err);
-      
-              const result = [];
-      
-              // 숫자만 평균낼 컬럼 추출
-              const valueKeys = Object.keys(baseRows[0]).filter(
-                k => !['year', '년도', 'name'].includes(k.toLowerCase())
-              );
-      
-              for (let i = 0; i < baseRows.length; i++) {
-                // const newRow = { year: baseRows[i].year ?? baseRows[i].년도 ?? '', name: baseRows[i].name ?? '' };
-                const row = baseRows[i];
-                const yearKey = Object.keys(row).find(k => k.toLowerCase() === 'year');
-      
-                const newRow = {
-                  year: row[yearKey] ?? ''
-                };
-      
-                for (const col of valueKeys) {
-                  let sum = 0;
-                  //let count = 0;
-      
-                  for (const table of tableNames) {
-                    const value = await new Promise((res) => {
-                      db.get(`SELECT "${col}" FROM "${table}" LIMIT 1 OFFSET ${i}`, (e, r) => {
-                        if (e || !r || r[col] == null) res(0);
-                        else res(parseFloat(r[col]) || 0);
-                      });
-                    });
-                    sum += value;
-                    //count++;
-                  }
-      
-                  //newRow[col] = (count === 0 ? 0 : (sum / count)).toFixed(6);
-                  newRow[col] = (sum / tableNames.length).toFixed(6);
-                }
-      
-                result.push(newRow);
-              }
-      
-              // 테이블 저장
-              const allKeys = Object.keys(result[0]);
-              const dropSQL = `DROP TABLE IF EXISTS sample1_final_score_rescaled;`;
-              const createSQL = `CREATE TABLE sample1_final_score_rescaled (${allKeys.map(k => `"${k}" TEXT`).join(', ')});`;
-              const insertSQL = `INSERT INTO sample1_final_score_rescaled (${allKeys.map(k => `"${k}"`).join(', ')}) VALUES (${allKeys.map(() => '?').join(', ')});`;
-      
-              // db.run(dropSQL);
-              // db.run(createSQL);
-              // const stmt = db.prepare(insertSQL);
-              // result.forEach(r => stmt.run(allKeys.map(k => r[k])));
-              // stmt.finalize();
-      
-              // db.close(err => {
-              //   if (err) reject(err);
-              //   else resolve('sample1_final_score 저장 완료');
-              // });
-              db.run(dropSQL, () => {
-                db.run(createSQL, () => {
-                  const stmt = db.prepare(insertSQL);
-                  for (const r of result) {
-                    stmt.run(allKeys.map(k => r[k]));
-                  }
-                  stmt.finalize(() => {
-                    db.close(err => {
-                      if (err) reject(err);
-                      else resolve(`sample1_final_score_rescaled 저장 완료 (${tableNames.length}개 사용)`);
-                    });
-                  });
-                });
-              });
-            });
-          });
-        });
+          }
+  
+          // param 코드 → 컬럼명 매핑 후 값 세팅
+          const col = PARAM_COL_MAP[pcode];
+          if (col) {
+            pivot.get(key)[col] = calc;
+          }
+        }
+  
+        // 4) 기존 겹치는 키 삭제 후 insert (간단 수행)
+        const rowsToInsert = [...pivot.values()];
+        for (const r of rowsToInsert) {
+          await runAsync(db, `
+            DELETE FROM result
+            WHERE period = ? AND supplier_code = ? AND alt_code = ? AND sgg_code = ?
+          `, [r.period, r.supplier_code, r.alt_code, r.sgg_code]);
+  
+          // INSERT 컬럼/값 동적 구성
+          const baseCols = ['period','supplier_code','alt_code','sgg_code'];
+          const valueCols = Object.keys(PARAM_COL_MAP).map(p => PARAM_COL_MAP[p]);
+          const allCols = [...baseCols, ...valueCols];
+  
+          const placeholdersAll = allCols.map(() => '?').join(',');
+          const values = allCols.map(c => (c in r ? r[c] : null));
+  
+          await runAsync(db, `
+            INSERT INTO result (${allCols.join(',')})
+            VALUES (${placeholdersAll})
+          `, values);
+        }
+  
+        await runAsync(db, 'COMMIT');
+        return { ok:true, inserted: rowsToInsert.length, params: selectedParams };
+  
+      } catch (e) {
+        await runAsync(db, 'ROLLBACK');
+        throw e;
+      }
     });
 
 };
+function runAsync(db, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.run(sql, params, function(err){ err ? reject(err) : resolve(this); });
+  });
+}
+function allAsync(db, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.all(sql, params, (err, rows) => err ? reject(err) : resolve(rows || []));
+  });
+}

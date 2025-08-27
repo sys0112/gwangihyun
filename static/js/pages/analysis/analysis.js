@@ -10,10 +10,10 @@ window.AnalysisPage = {
           <div class="row mb-2">
             <div class="col-md-3">
               <label class="form-label">수요처</label>
-              <select class="form-select form-select-sm" v-model="demand">
-                <option>생활</option>
-                <option>공업</option>
-                <option>농업</option>
+              <select class="form-select form-select-sm" id="demandSelect" v-model="demand">
+                <option value="01">생활</option>
+                <option value="02">공업</option>
+                <option value="03">농업</option>
               </select>
             </div>
             <div class="col-md-3">
@@ -26,7 +26,7 @@ window.AnalysisPage = {
             </div>
             <div class="col-md-3">
               <label class="form-label">시군구</label>
-                <select class="form-select form-select-sm" v-model="region">
+                <select class="form-select form-select-sm" id="sggSelect" v-model="region">
                   <option value="">시군구 선택</option>
                   <option v-for="(s, i) in sggOptions" :key="s.bjcd || i" :value="s.bjcd">
                     {{ s.name }}
@@ -48,87 +48,108 @@ window.AnalysisPage = {
             <div class="col-md-3">
               <label class="form-label">표준화 방법</label>
               <div class="form-check">
-                <input class="form-check-input" type="radio" name="std" id="zscore" value="Z-score" v-model="stdMethod"/>
+                <label><input type="radio" name="stdMethod" value="Z-score"></label>
+
                 <label class="form-check-label" for="zscore">Z-score</label>
               </div>
               <div class="form-check">
-                <input class="form-check-input" type="radio" name="std" id="rescaling" value="Rescaling" v-model="stdMethod"/>
+                <label><input type="radio" name="stdMethod" value="Rescaling"></label>
                 <label class="form-check-label" for="rescaling">Rescaling</label>
               </div>
               <!--<div class="form-check">
-                <input class="form-check-input" type="radio" name="std" id="none" />
+                <input class="form-check-input" type="radio" id="none" />
                 <label class="form-check-label" for="none">표준화 안함</label>
               </div>-->
             </div>
             
             <div class="col-md-3">
               <label class="form-label">사용자정의(가중치)</label>
-              <div class="d-flex align-items-center">
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" 
-                        type="checkbox" 
-                        id="01" />
-                  <label class="form-check-label" for="01">rel</label>
-                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text01" style="width:80px;" />
+              <div class="d-flex flex-wrap gap-2">
+                
+                <!-- rel -->
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="checkbox" id="chkRel" name="paramMethod" value="01">
+                    <label class="form-check-label ms-1" for="chkRel">rel</label>
+                  </div>
+                  <input type="number" class="form-control text-end" id="valRel" placeholder="%" value="30">
                 </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" 
-                        type="checkbox" 
-                        id="02" />
-                  <label class="form-check-label" for="02">time_Rel</label>
-                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text02" style="width:80px;" />
+
+                <!-- time_Rel -->
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="checkbox" id="chkTimeRel" name="paramMethod" value="02">
+                    <label class="form-check-label ms-1" for="chkTimeRel">time_Rel</label>
+                  </div>
+                  <input type="number" class="form-control text-end" id="valTimeRel" placeholder="%" value="20">
                 </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" 
-                        type="checkbox" 
-                        id="03"  />
-                  <label class="form-check-label" for="03">res</label>
-                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text03" style="width:80px;" />
+
+                <!-- res -->
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="checkbox" id="chkRes" name="paramMethod" value="03">
+                    <label class="form-check-label ms-1" for="chkRes">res</label>
+                  </div>
+                  <input type="number" class="form-control text-end" id="valRes" placeholder="%" value="50">
                 </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" 
-                        type="checkbox" 
-                        id="04"  />
-                  <label class="form-check-label" for="04">Vul</label>
-                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text04" style="width:80px;" />
+
+                <!-- Vul -->
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="checkbox" id="chkVul" name="paramMethod" value="04">
+                    <label class="form-check-label ms-1" for="chkVul">Vul</label>
+                  </div>
+                  <input type="number" class="form-control text-end" id="valVul" placeholder="%">
                 </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" 
-                        type="checkbox" 
-                        id="05" />
-                  <label class="form-check-label" for="05">maxVul</label>
-                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text05" style="width:80px;" />
+
+                <!-- maxVul -->
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="checkbox" id="chkMaxVul" name="paramMethod" value="05">
+                    <label class="form-check-label ms-1" for="chkMaxVul">maxVul</label>
+                  </div>
+                  <input type="number" class="form-control text-end" id="valMaxVul" placeholder="%">
                 </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" 
-                        type="checkbox" 
-                        id="06" />
-                  <label class="form-check-label" for="06">economics</label>
-                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text06" style="width:80px;" />
+
+                <!-- economics -->
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="checkbox" id="chkEconomics" name="paramMethod" value="06">
+                    <label class="form-check-label ms-1" for="chkEconomics">economics</label>
+                  </div>
+                  <input type="number" class="form-control text-end" id="valEconomics" placeholder="%">
                 </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" 
-                        type="checkbox" 
-                        id="07" />
-                  <label class="form-check-label" for="07">energy_Use</label>
-                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text07" style="width:80px;" />
+
+                <!-- energy_Use -->
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="checkbox" id="chkEnergyUse" name="paramMethod" value="07">
+                    <label class="form-check-label ms-1" for="chkEnergyUse">energy_Use</label>
+                  </div>
+                  <input type="number" class="form-control text-end" id="valEnergyUse" placeholder="%">
                 </div>
-                <!-- <div class="form-check form-check-inline">
-                  <input class="form-check-input" 
-                        type="checkbox" 
-                        id="08" />
-                  <label class="form-check-label" for="08">T-N</label>
-                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text08" style="width:80px;" />
+
+                <!-- tn -->
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="checkbox" id="chkTn" name="paramMethod" value="08">
+                    <label class="form-check-label ms-1" for="chkTn">tn</label>
+                  </div>
+                  <input type="number" class="form-control text-end" id="valTn" placeholder="%">
                 </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" 
-                        type="checkbox" 
-                        id="09" />
-                  <label class="form-check-label" for="09">FAI</label>
-                  <input type="text" class="form-control form-control-sm mt-1" placeholder="값 입력" id="text09" style="width:80px;" />
-                </div> -->
+
+                <!-- fai -->
+                <div class="input-group input-group-sm" style="width:150px;">
+                  <div class="input-group-text">
+                    <input class="form-check-input mt-0" type="checkbox" id="chkFai" name="paramMethod" value="09">
+                    <label class="form-check-label ms-1" for="chkFai">fai</label>
+                  </div>
+                  <input type="number" class="form-control text-end" id="valFai" placeholder="%">
+                </div>
+
               </div>
             </div>
+
 
             <div class="col-md-3">
               <!--
@@ -180,8 +201,8 @@ window.AnalysisPage = {
           -->
           <label class="form-label fw-bold">가중치 방식</label>
           <div class="form-check">
-            <input class="form-check-input" type="radio" name="weight" id="equal" value="동일가중치" v-model="weightMethod"/>
-            <label class="form-check-label" for="equal">동일가중치</label>
+            <label><input type="radio" name="weightMode" value="equal"  checked> 동일가중치</label>
+          
           </div>
           <!--
           <div class="form-check">
@@ -190,14 +211,13 @@ window.AnalysisPage = {
           </div>
           -->
           <div class="form-check">
-            <input class="form-check-input" type="radio" name="weight" id="custom" />
-            <label class="form-check-label" for="custom">사용자 정의</label>
+            <label><input type="radio" name="weightMode" value="custom"> 사용자정의</label>
           </div>
         </div>
 
         <!-- 버튼 -->
         <div class="d-grid gap-2">
-          <button class="btn btn-primary btn-sm" @click="runAnalysis">분석 실행</button>
+          <button class="btn btn-primary btn-sm" @click="runResult">분석 실행</button>
           <button class="btn btn-secondary btn-sm" @click="confirmReset">설정 초기화</button>
           <div class="small text-muted mt-2">로그</div>
           <div class="scroll-box" style="max-height: 300px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 5px; padding: 10px; margin-top: 10px;">
@@ -295,6 +315,89 @@ window.AnalysisPage = {
       
       // try { ... } catch 블록은 그대로 유지
     },
+    async runResult() {
+      // 1) 화면의 검색 조건 수집
+      const results = {
+        demand: document.querySelector('#demandSelect')?.value || null, // = supplier_code
+        startYear: Number(document.querySelector('#startYear')?.value || 0),
+        endYear: Number(document.querySelector('#endYear')?.value || 0),
+        sgg: document.querySelector('#sggSelect')?.value || null,       // = sgg_code
+        stdMethod: document.querySelector('input[name="stdMethod"]:checked')?.value || null, // 'Z-score' | 'Rescaling'
+    
+        // 여러 param 동시 선택(체크박스)
+        paramMethod: [...document.querySelectorAll('input[name="paramMethod"]:checked')].map(el => el.value),
+    
+        // (선택) 사용자정의 가중치 등 필요시 같이 전달
+      };
+    
+      console.log('📦 runResult results:', JSON.stringify(results, null, 2));
+      
+      try {
+        const res = await window.DB.runResult(results);
+        console.log('✅ result insert:', res);
+      } catch (e) {
+        console.error('❌ runResult error:', e);
+      }
+      // 2) 가중치 방식
+      const weightMode = document.querySelector('input[name=weightMode]:checked')?.value || 'equal'; // 'equal' | 'custom'
+    
+      // 체크된 항목만 수집 (rel, time_Rel, res, Vul, maxVul, economics, energy_Use)
+      const factors = [
+        { key: 'rel',        chk: '#chkRel',        val: '#valRel' },
+        { key: 'time_Rel',   chk: '#chkTimeRel',    val: '#valTimeRel' },
+        { key: 'res',        chk: '#chkRes',        val: '#valRes' },
+        { key: 'Vul',        chk: '#chkVul',        val: '#valVul' },
+        { key: 'maxVul',     chk: '#chkMaxVul',     val: '#valMaxVul' },
+        { key: 'economics',  chk: '#chkEconomics',  val: '#valEconomics' },
+        { key: 'energy_Use', chk: '#chkEnergyUse',  val: '#valEnergyUse' },
+      ];
+    
+      const selected = [];
+      for (const f of factors) {
+        const checked = document.querySelector(f.chk)?.checked;
+        if (checked) {
+          const percent = Number(document.querySelector(f.val)?.value || 0);
+          selected.push({ key: f.key, percent });
+        }
+      }
+    
+      // 동일가중치면 선택된 항목 수로 자동 분배
+      let weights = {};
+      if (weightMode === 'equal') {
+        const n = Math.max(1, selected.length);
+        const each = Math.round(10000 / n) / 100; // 소수2자리 균등(예: 33.33)
+        selected.forEach(s => (weights[s.key] = each));
+      } else {
+        // 사용자정의면 입력 퍼센티지 사용 (합계 100이 아니어도 내부에서 정규화함)
+        selected.forEach(s => (weights[s.key] = Number(s.percent || 0)));
+      }
+    
+      console.log("쿹ㅋㅋㅋ",weights);
+
+      // 3) IPC 호출 페이로드
+      // const payload = {
+      //   demand, startYear, endYear, sgg, alt, stdMethod,
+      //   weightMode, weights
+      // };
+    
+      // try {
+      //   const rows = await window.DB.getSggList();
+      //   //const res = await window.API.analysis.run(payload); // preload에서 노출
+      //   // 로그 영역 업데이트
+      //   const ts = new Date().toLocaleString('ko-KR', { hour12: false, timeZone: 'Asia/Seoul' });
+      //   const msg = `[${ts}] 분석 완료 | rows=${res.affectedRows}, scoreApplied=${res.scoreApplied}`;
+      //   appendLog(msg);
+      // } catch (err) {
+      //   appendLog(`분석 실패: ${err.message || err}`);
+      //   console.error(err);
+      // }
+    },
+    
+    // function appendLog(line) {
+    //   const ta = document.getElementById('logTextArea');
+    //   if (!ta) return;
+    //   ta.value = (line + '\n' + ta.value).slice(0, 5000);
+    // }
     
     // 로그 표시 함수 추가
     updateLogDisplay() {
