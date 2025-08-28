@@ -332,12 +332,7 @@ window.AnalysisPage = {
     
       console.log('📦 runResult results:', JSON.stringify(results, null, 2));
       
-      try {
-        const res = await window.DB.runResult(results);
-        console.log('✅ result insert:', res);
-      } catch (e) {
-        console.error('❌ runResult error:', e);
-      }
+
       // 2) 가중치 방식
       const weightMode = document.querySelector('input[name=weightMode]:checked')?.value || 'equal'; // 'equal' | 'custom'
     
@@ -362,17 +357,24 @@ window.AnalysisPage = {
       }
     
       // 동일가중치면 선택된 항목 수로 자동 분배
-      let weights = {};
+      results.weights = {};
       if (weightMode === 'equal') {
         const n = Math.max(1, selected.length);
         const each = Math.round(10000 / n) / 100; // 소수2자리 균등(예: 33.33)
-        selected.forEach(s => (weights[s.key] = each));
+        selected.forEach(s => (results.weights[s.key] = each));
       } else {
         // 사용자정의면 입력 퍼센티지 사용 (합계 100이 아니어도 내부에서 정규화함)
-        selected.forEach(s => (weights[s.key] = Number(s.percent || 0)));
+        selected.forEach(s => (results.weights[s.key] = Number(s.percent || 0)));
       }
-    
-      console.log("쿹ㅋㅋㅋ",weights);
+
+      console.log("쿹ㅋㅋㅋ",results);
+
+      try {
+        const res = await window.DB.runResult(results);
+        console.log('✅ result insert:', res);
+      } catch (e) {
+        console.error('❌ runResult error:', e);
+      }
 
       // 3) IPC 호출 페이로드
       // const payload = {

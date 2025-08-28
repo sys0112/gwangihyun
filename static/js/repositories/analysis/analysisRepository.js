@@ -100,24 +100,40 @@ module.exports = (db, ipcMain) => {
       console.log("selectedParams//", selectedParams);
   
       // 0) result 테이블 준비 (없으면 생성)
-      await runAsync(db, `
-        CREATE TABLE IF NOT EXISTS result (
-          period INTEGER,
-          supplier_code TEXT,
-          alt_code TEXT,
-          sgg_code TEXT,
-  
-          param_rel REAL,
-          param_time_rel REAL,
-          param_res REAL,
-          param_vul REAL,
-          param_max_vul REAL,
-          param_economics REAL,
-          param_energy_use REAL,
-          param_t_n REAL,
-          param_fai REAL
-        )
-      `);
+      // await runAsync(db, `
+      //   CREATE TABLE IF NOT EXISTS result (
+      //     id                INTEGER PRIMARY KEY,
+
+      //     -- 분석 범위(기간)
+      //     period      TEXT NOT NULL
+      //                       CHECK (length(period)=4 AND period GLOB '[0-9][0-9][0-9][0-9]'),
+
+      //     -- 기준 코드 (analysis 테이블과 동일 규칙)
+      //     supplier_code     TEXT NOT NULL CHECK (supplier_code IN ('01','02','03')), 
+      //     alt_code          TEXT NOT NULL CHECK (alt_code      IN ('01','02','03')),
+      //     sgg_code          TEXT NOT NULL REFERENCES sgg(bjcd),
+          
+      //     param_rel          REAL NOT NULL,
+      //     param_time_rel     REAL NOT NULL,
+      //     param_res         REAL NOT NULL,
+      //     param_vul         REAL NOT NULL,
+      //     param_max_vul     REAL NOT NULL,
+      //     param_economics     REAL NOT NULL,
+      //     param_energy_use     REAL NOT NULL,
+      //     param_t_n           REAL NOT NULL,
+      //     param_fai           REAL NOT NULL,
+          
+      //     -- 표준화 결과
+      //     std1_dtype        TEXT NOT NULL CHECK (std1_dtype IN ('ZSCORE','RESCALE')),
+          
+      //     -- 가중치 결과
+      //     weight_dtype        TEXT NOT NULL CHECK (weight_dtype IN ('ZSCORE','RESCALE')),
+      //     final_value        REAL NOT NULL,
+
+      //       -- 처음/수정 분석 시간 (날짜시간 문자열, YYYY-MM-DD HH:MM:SS 형태)
+      //     updated_dt      DATETIME NOT NULL DEFAULT (datetime('now','localtime'))
+      //   );
+      // `);
   
       await runAsync(db, 'BEGIN');
 
@@ -125,26 +141,44 @@ module.exports = (db, ipcMain) => {
       try {
         // 1) 통계값(평균/표준편차/최대/최소) — param별로 한 번에
         const placeholders = selectedParams.map(() => '?').join(',');
+
+        console.log({
+          demand, sgg, startYear, endYear, selectedParams
+        });
         const statRows = await allAsync(db, `
-          SELECT 
-            param,
-            AVG(value) AS avg_value,
-            /* 표준편차: sqrt(E[x^2]-E[x]^2) */
-            CASE 
-              WHEN COUNT(*) > 1 THEN sqrt(AVG(value * value) - AVG(value) * AVG(value))
-              ELSE 0
-            END AS stdev_value,
-            MAX(value) AS max_value,
-            MIN(value) AS min_value
-          FROM analysis
-          WHERE supplier_code = ?
-            AND sgg_code = ?
-            AND period BETWEEN ? AND ?
-            AND param IN (${placeholders})
-          GROUP BY param
-        `, [demand, sgg, startYear, endYear, ...selectedParams]);
+           SELECT 
+              *
+            FROM analysis a
+            JOIN (
+              SELECT 
+                param,
+                AVG(value) AS avg_value,
+                CASE 
+                  WHEN COUNT(*) > 1 THEN sqrt(AVG(value * value) - AVG(value) * AVG(value))
+                  ELSE 0
+                END AS stdev_value,
+                MAX(value) AS max_value,
+                MIN(value) AS min_value
+              FROM analysis
+              WHERE supplier_code = ?
+                AND sgg_code = ?
+                AND period BETWEEN ? AND ?
+                AND param IN (${placeholders})
+              GROUP BY param
+            ) stats
+            ON a.param = stats.param
+            WHERE a.supplier_code = ?
+              AND a.sgg_code = ?
+              AND a.period BETWEEN ? AND ?
+              AND a.param IN (${placeholders})
+        `, [
+          // 서브쿼리 파라미터
+          demand, sgg, startYear, endYear, ...selectedParams,
+          // 바깥 WHERE절 파라미터
+          demand, sgg, startYear, endYear, ...selectedParams
+        ]);
           
-        console.log(statRows, "ㅋㅋㅋㅋ");
+        console.log(statRows, "ㅋㅋㅋㅋnezz");
 
         const statMap = {};
         statRows.forEach(r => {
@@ -155,6 +189,8 @@ module.exports = (db, ipcMain) => {
             min:  Number(r.min_value || 0),
           };
         });
+        console.log(statMap, "ㅋㅋㅋㅋnezz2");
+
   
         // 2) 대상 raw 행 조회
         const rawRows = await allAsync(db, `
@@ -171,7 +207,7 @@ module.exports = (db, ipcMain) => {
         const pivot = new Map(); // key -> rowObj
   
         for (const row of rawRows) {
-          const key = `${row.period}|${row.supplier_code}|${row.alt_code}|${row.sgg_code}`;
+          const key = `${row.period}|${row.supplier_code}|${row.sgg_code}`;
           const pcode = String(row.param).padStart(2, '0');
           const stats = statMap[pcode] || { avg:0, stdev:0, max:0, min:0 };
   
@@ -191,8 +227,9 @@ module.exports = (db, ipcMain) => {
             pivot.set(key, {
               period: row.period,
               supplier_code: row.supplier_code,
-              alt_code: row.alt_code,
               sgg_code: row.sgg_code,
+              std1_dtype: stdMethod,
+              weight_dtype: stdMethod
               // param 컬럼들은 필요 시 채워짐
             });
           }
@@ -203,27 +240,39 @@ module.exports = (db, ipcMain) => {
             pivot.get(key)[col] = calc;
           }
         }
+        console.log("ㅋㅋ대안이다", pivot);
   
         // 4) 기존 겹치는 키 삭제 후 insert (간단 수행)
         const rowsToInsert = [...pivot.values()];
         for (const r of rowsToInsert) {
           await runAsync(db, `
             DELETE FROM result
-            WHERE period = ? AND supplier_code = ? AND alt_code = ? AND sgg_code = ?
-          `, [r.period, r.supplier_code, r.alt_code, r.sgg_code]);
+            WHERE period = ? AND supplier_code = ? AND sgg_code = ? AND std1_dtype= ? AND weight_dtype= ?
+          `, [r.period, r.supplier_code, r.sgg_code, r.std1_dtype, r.weight_dtype]);
   
           // INSERT 컬럼/값 동적 구성
-          const baseCols = ['period','supplier_code','alt_code','sgg_code'];
+          const baseCols = ['period','supplier_code','sgg_code','std1_dtype'];
           const valueCols = Object.keys(PARAM_COL_MAP).map(p => PARAM_COL_MAP[p]);
           const allCols = [...baseCols, ...valueCols];
   
           const placeholdersAll = allCols.map(() => '?').join(',');
           const values = allCols.map(c => (c in r ? r[c] : null));
+
+          console.log("인서트문ㅋ", placeholdersAll, values);
   
           await runAsync(db, `
             INSERT INTO result (${allCols.join(',')})
             VALUES (${placeholdersAll})
           `, values);
+            
+          const rawRows = await allAsync(db, `
+            SELECT *
+            FROM result
+            WHERE supplier_code = ?
+              AND sgg_code = ?
+              AND period BETWEEN ? AND ?
+              AND weight_dtype = ?
+          `, [demand, sgg, startYear, endYear, stdMethod]);
         }
   
         await runAsync(db, 'COMMIT');
@@ -233,6 +282,7 @@ module.exports = (db, ipcMain) => {
         await runAsync(db, 'ROLLBACK');
         throw e;
       }
+      
     });
 
 };
