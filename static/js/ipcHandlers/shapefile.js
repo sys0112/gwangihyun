@@ -9,11 +9,25 @@ const unzipper = require('unzipper');
 const shapefile = require('shapefile');
 const tmp = require('tmp');
 
-const PRJ_LOCAL = `PROJCS["Canvas_Local_CS",
-    GEOGCS["GCS_Undefined",DATUM["D_Undefined",
-    SPHEROID["Undefined",6378137,298.257223563]],
-    PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],
-    PROJECTION["Identity"],UNIT["unknown",1]]`;
+// const PRJ_LOCAL = `PROJCS["Canvas_Local_CS",
+//     GEOGCS["GCS_Undefined",DATUM["D_Undefined",
+//     SPHEROID["Undefined",6378137,298.257223563]],
+//     PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],
+//     PROJECTION["Identity"],UNIT["unknown",1]]`;
+
+const PRJ_LOCAL = `PROJCS["WGS_84_Pseudo_Mercator",
+  GEOGCS["GCS_WGS_1984",
+    DATUM["D_WGS_1984",
+      SPHEROID["WGS_1984",6378137,298.257223563]],
+    PRIMEM["Greenwich",0],
+    UNIT["Degree",0.0174532925199433]],
+  PROJECTION["Mercator_Auxiliary_Sphere"],
+  PARAMETER["False_Easting",0],
+  PARAMETER["False_Northing",0],
+  PARAMETER["Central_Meridian",0],
+  PARAMETER["Standard_Parallel_1",0],
+  UNIT["Meter",1],
+  AUTHORITY["EPSG","3857"]]`;
 
 /* ===== (저장) 기존 구현: fcToZipBuffer / mergeZipsToSingleZip / exportEditedShapefile ===== */
 // ... (당신이 이전에 적용한 저장용 코드 그대로 둡니다.)
