@@ -5,42 +5,78 @@ window.LayoutComponents = {};
 window.LayoutComponents.HeaderComponent = {
     template: `
         <header class="app-header">
-            <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-                <div class="container-fluid">
-                    <a class="navbar-brand" href="../pages/index.html">
-                        <i class="fas fa-leaf"></i> Decision Making
+        <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+            <div class="container-fluid">
+            <a class="navbar-brand" href="../pages/index.html">
+                <i class="fas fa-leaf"></i> Decision Making
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+
+                <!-- 네트워크 -->
+                <li class="nav-item">
+                    <a class="nav-link" href="#" @click.prevent="navigate('network', '../pages/network.html')">
+                    <i class="fas fa-home"></i> 네트워크
                     </a>
-                    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                        <span class="navbar-toggler-icon"></span>
-                    </button>
-                    <div class="collapse navbar-collapse" id="navbarNav">
-                        <ul class="navbar-nav ms-auto">
-                            <li class="nav-item">
-                                <a class="nav-link" href="#" @click.prevent="navigate('network', '../pages/network.html')">
-                                    <i class="fas fa-home"></i> 네트워크
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="../pages/data.html">
-                                    <i class="fas fa-tachometer-alt"></i> 데이터
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="../pages/analysis.html">
-                                    <i class="fas fa-chart-bar"></i> 대안별 분석
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="../pages/result.html">
-                                    <i class="fas fa-map"></i> 결과
-                                </a>
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-            </nav>
+                </li>
+
+                <!-- 데이터 (드롭다운 + 호버 오픈) -->
+                <li class="nav-item dropdown"
+                    @mouseenter="open = 'data'"
+                    @mouseleave="open = null">
+                    <a class="nav-link dropdown-toggle"
+                    href="#"
+                    role="button"
+                    :aria-expanded="open === 'data'">
+                    <i class="fas fa-database"></i> 데이터
+                    </a>
+                    <ul class="dropdown-menu" :class="{ show: open === 'data' }">
+                    <li>
+                        <a class="dropdown-item"
+                        href="#"
+                        @click.prevent="navigate('data', '../pages/data.html#view')">
+                        데이터 조회
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item"
+                        href="#"
+                        @click.prevent="navigate('data', '../pages/data.html#input')">
+                        데이터 입력
+                        </a>
+                    </li>
+                    </ul>
+                </li>
+
+                <!-- 대안별 분석 -->
+                <li class="nav-item">
+                    <a class="nav-link" href="../pages/analysis.html">
+                    <i class="fas fa-chart-bar"></i> 대안별 분석
+                    </a>
+                </li>
+
+                <!-- 결과 -->
+                <li class="nav-item">
+                    <a class="nav-link" href="../pages/result.html">
+                    <i class="fas fa-map"></i> 결과
+                    </a>
+                </li>
+
+                </ul>
+            </div>
+            </div>
+        </nav>
         </header>
     `,
+    data() {
+        return {
+        open: null   // 현재 열린 드롭다운 ID (예: 'data')
+        };
+    },
     methods: {
         navigate(menu, url) {
             sessionStorage.setItem('activeMenu', menu);   // ✅ 상태 저장

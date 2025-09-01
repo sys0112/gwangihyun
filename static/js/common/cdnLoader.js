@@ -15,7 +15,10 @@ window.CDNLoader = {
         tabulator: {
             css: '../static/css/tabulator/tabulator.min.css',
             js: '../static/js/library/tabulator/tabulator.min.js'
-        }
+        },
+        app: {
+            common: '../static/js/common/common.js'
+        },
     },
 
     // Load CSS
@@ -52,6 +55,7 @@ window.CDNLoader = {
             await this.loadJS(this.cdn.openlayers.js);
             await this.loadJS(this.cdn.bootstrap.js);
             await this.loadJS(this.cdn.tabulator.js);
+            await this.loadJS(this.cdn.app.common);
             console.log('All CDN resources loaded successfully');
         } catch (error) {
             console.error('Failed to load CDN resources:', error);

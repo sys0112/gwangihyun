@@ -4,9 +4,10 @@ contextBridge.exposeInMainWorld('DB', {
     getRawData: () => ipcRenderer.invoke('analysis:getRawData'),
     getCategoryData: () => ipcRenderer.invoke('analysis:getCategoryData'),
     getWeightData: () => ipcRenderer.invoke('analysis:getWeightData'),
-    getSggList: () => ipcRenderer.invoke('analysis:getSggList'),
+    getSggList: () => ipcRenderer.invoke('common:getSggList'),
     getZscore: () => ipcRenderer.invoke('result:save-zscore'),
     runResult: (results) => ipcRenderer.invoke('result:run', results),
+    
 });
 
 contextBridge.exposeInMainWorld('ShapefileAPI', {
