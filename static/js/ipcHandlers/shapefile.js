@@ -10,6 +10,7 @@ const shapefile = require('shapefile');
 const tmp = require('tmp');
 const { PassThrough } = require('stream');
 const iconv = require('iconv-lite'); 
+require('iconv-lite/encodings');
 
 // const PRJ_LOCAL = `PROJCS["Canvas_Local_CS",
 //     GEOGCS["GCS_Undefined",DATUM["D_Undefined",
@@ -473,9 +474,16 @@ module.exports = function registerShapefileHandlers(ipcMain, app) {
           const encoding = resolveDbfEncoding(baseDir, baseName);
 
           // 인코딩을 명시해서 읽기 (shp, dbf 둘 다 넘김)
-          let fc = await shapefile.read(shp, dbf, { encoding });
-          if (!fc || !fc.features) {  // 방어 재시도
-            try { fc = await shapefile.read(shp, dbf, { encoding: 'cp949' }); } catch {}
+          let fc;
+          try {
+            fc = await shapefile.read(shp, dbf, { encoding });
+            if (!fc || !fc.features) {
+              try { fc = await shapefile.read(shp, dbf, { encoding: 'cp949' }); } catch {}
+              if (!fc || !fc.features) { try { fc = await shapefile.read(shp, dbf, { encoding: 'utf-8' }); } catch {} }
+            }
+          } catch (e) {
+            // Unknown encoding 등으로 바로 예외가 난 경우
+            try { fc = await shapefile.read(shp, dbf, { encoding: 'euc-kr' }); } catch {}
             if (!fc || !fc.features) { try { fc = await shapefile.read(shp, dbf, { encoding: 'utf-8' }); } catch {} }
           }
           if (!fc || !fc.features) continue;
