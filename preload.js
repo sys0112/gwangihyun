@@ -5,6 +5,12 @@ contextBridge.exposeInMainWorld('DB', {
     getZscore: () => ipcRenderer.invoke('result:save-zscore'),
     getArgsData: () => ipcRenderer.invoke('result:getArgs'),
     runResult: (results) => ipcRenderer.invoke('result:run', results),
+    getArgs:      (opts)    => ipcRenderer.invoke('data:getArgs', opts),
+    getArgsCount: (opts)    => ipcRenderer.invoke('data:getArgsCount', opts),
+    addArg:       (payload) => ipcRenderer.invoke('data:addArg', payload),
+    updateArg:    (payload) => ipcRenderer.invoke('data:updateArg', payload),
+    deleteArgs:   (payload) => ipcRenderer.invoke('data:deleteArgs', payload),
+    argInUse:     (payload) => ipcRenderer.invoke('data:argInUse', payload),
 });
 
 contextBridge.exposeInMainWorld('ShapefileAPI', {

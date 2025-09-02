@@ -57,11 +57,11 @@ window.LayoutComponents.HeaderComponent = {
 // Main Layout Component
 window.LayoutComponents.LayoutComponent = {
     template: `
-        <div class="app-layout">
+        <div class="app-layout" style="height:100vh;display:flex;flex-direction:column;overflow:hidden;">
             <app-header @change-menu="activeMenu = $event"></app-header>
-            <div class="app-body">
+            <div class="app-body" style="flex:1;min-height:0;display:flex;overflow:hidden;">
                 <app-sidebar v-if="showSidebar" :activeMenu="activeMenu"></app-sidebar>
-                <main class="app-main" :class="{ 'with-sidebar': showSidebar }">
+                <main class="app-main" :class="{ 'with-sidebar': showSidebar }" style="flex:1;min-height:0;overflow:auto;">
                     <div class="container-fluid p-4">
                         <slot></slot>
                     </div>
