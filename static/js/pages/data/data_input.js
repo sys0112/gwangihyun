@@ -2,6 +2,13 @@
 // 데이터 입력 탭: 기간 → Year 행 생성, 시군구 모달에서 열 동적 추가
 // - 인자 목록: DB에서 로드
 // - 저장(analysis_value)은 다음 단계에서 배치 IPC로 붙일 TODO
+function supCdFromPrefix(prefix) {
+  const p = String(prefix || '').trim();
+  if (/^생_?/.test(p)) return 'SUP001';
+  if (/^공_?/.test(p)) return 'SUP002';
+  if (/^농_?/.test(p)) return 'SUP003';
+  return null;
+};
 
 window.DataInputComp = {
   name: 'DataInputComp',
@@ -219,25 +226,77 @@ window.DataInputComp = {
     },
 
     async saveRows() {
+        // 1) 필수값 확인
         if (!this.paramId) {
             ModalManager.alertModal.show("필수 값", "인자명을 먼저 선택하세요.");
             return;
         }
-        const years = (this.table?.getData() || []).map(r => r.Year).filter(v => Number.isFinite(v));
-        const yCnt  = years.length;
-        const kCnt  = this.selectedSggs.length;
-        if (!yCnt || !kCnt) {
-            ModalManager.alertModal.show("필수 값", "기간(연도)과 시군구 열을 먼저 구성하세요.");
+        const sup_cd = supCdFromPrefix(this.colPrefix);
+        if (!sup_cd) {
+            ModalManager.alertModal.show("필수 값", "헤더 접두어는 '생_' / '공_' / '농_' 중 하나여야 합니다.");
             return;
         }
-        const total = yCnt * kCnt;
+        if (!this.selectedSggs.length) {
+            ModalManager.alertModal.show("필수 값", "시군구 열을 먼저 추가하세요.");
+            return;
+        }
+        const tableRows = this.table?.getData() || [];
+        if (!tableRows.length) {
+            ModalManager.alertModal.show("필수 값", "기간(연도) 행을 먼저 구성하세요.");
+            return;
+        }
 
+        // 2) 업서트 payload 만들기
+        const items = [];
+        for (const r of tableRows) {
+            const period = String(r.Year || '');
+            if (!/^\d{4}$/.test(period)) continue;
+
+            for (const s of this.selectedSggs) {
+            const field = `SGG_${s.bjcd}`;
+            const raw = r[field];
+            const val = Number(raw);
+            if (!Number.isFinite(val)) continue; // 숫자만 저장
+            items.push({
+                period,           // 4자리 연도 문자열
+                sgg_cd: s.bjcd,   // 10자리 법정동코드
+                val               // 실수값
+            });
+            }
+        }
+
+        if (!items.length) {
+            ModalManager.alertModal.show("안내", "저장할 숫자 값이 없습니다. 그리드에 값을 입력해 주세요.");
+            return;
+        }
+
+        // 3) 확인 모달
+        const yrs = tableRows.map(r => r.Year).filter(v => Number.isFinite(v)).length;
+        const sggs = this.selectedSggs.length;
+        const approx = yrs * sggs;  // 이론상 최대 건수(빈칸 제외)
         ModalManager.confirmModal.show(
             "데이터 저장",
-            `연도 ${yCnt}개 × 시군구 ${kCnt}개 = 총 약 ${total}건을 저장하시겠습니까?`,
+            `연도 ${yrs}개 × 시군구 ${sggs}개 ≈ 최대 ${approx}건 중\n` +
+            `실제 저장 대상 ${items.length}건을 저장/수정합니다.\n\n계속하시겠습니까?`,
             async () => {
-            // TODO: analysis_value 배치 저장 IPC 연결
-            ModalManager.alertModal.show("안내", "저장 IPC는 다음 단계에서 연결합니다.");
+            // onConfirm
+            if (!window.DB?.saveValuesBulk) {
+                ModalManager.dangerModal.show("연결 오류", "window.DB.saveValuesBulk가 없습니다. preload/main 설정을 확인하세요.");
+                return;
+            }
+            try {
+                const res = await window.DB.saveValuesBulk({
+                arg_id: Number(this.paramId),
+                sup_cd,
+                items
+                });
+                ModalManager.alertModal.show(
+                "완료",
+                `총 ${res.total}건 처리 (신규 ${res.inserted} / 수정 ${res.updated})`
+                );
+            } catch (e) {
+                ModalManager.dangerModal.show("저장 실패", e?.message || "저장 중 오류가 발생했습니다.");
+            }
             },
             () => { console.log("데이터 저장 취소"); }
         );

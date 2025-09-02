@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('DB', {
     updateArg:    (payload) => ipcRenderer.invoke('data:updateArg', payload),
     deleteArgs:   (payload) => ipcRenderer.invoke('data:deleteArgs', payload),
     argInUse:     (payload) => ipcRenderer.invoke('data:argInUse', payload),
+    saveValuesBulk: (payload) => ipcRenderer.invoke('data:saveValuesBulk', payload),
 });
 
 contextBridge.exposeInMainWorld('ShapefileAPI', {

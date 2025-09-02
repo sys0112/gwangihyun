@@ -170,4 +170,72 @@ module.exports = (db, ipcMain) => {
       });
     });
   });
+
+  ipcMain.handle('data:saveValuesBulk', (event, { arg_id, sup_cd, items = [] } = {}) => {
+    // 유효성
+    if (!Number.isFinite(Number(arg_id))) {
+      return Promise.reject(new Error('arg_id가 올바르지 않습니다.'));
+    }
+    if (!['SUP001','SUP002','SUP003'].includes(String(sup_cd))) {
+      return Promise.reject(new Error('sup_cd가 올바르지 않습니다.'));
+    }
+    const PERIOD_RE = /^\d{4}$/;
+
+    // 정제: 숫자 값만, period 4자리만
+    const rows = (Array.isArray(items) ? items : [])
+      .map(it => ({
+        period: String(it.period || ''),
+        sgg_cd: String(it.sgg_cd || ''),
+        val: Number(it.val),
+      }))
+      .filter(it => PERIOD_RE.test(it.period) && it.sgg_cd && Number.isFinite(it.val));
+
+    if (!rows.length) {
+      return Promise.resolve({ inserted: 0, updated: 0, total: 0 });
+    }
+
+    const sql = `
+      INSERT INTO analysis_value (period, sup_cd, arg_id, sgg_cd, val)
+      VALUES (?,?,?,?,?)
+      ON CONFLICT(period, sup_cd, arg_id, sgg_cd)
+      DO UPDATE SET val = excluded.val
+    `;
+
+    logQuery(`BEGIN; -- saveValuesBulk (${rows.length})`);
+    return new Promise((resolve, reject) => {
+      db.serialize(() => {
+        db.run('BEGIN', beginErr => {
+          if (beginErr) { logError('data:saveValuesBulk.begin', beginErr); return reject(beginErr); }
+
+          let inserted = 0, updated = 0;
+
+          // 순차 실행
+          let p = Promise.resolve();
+          rows.forEach(r => {
+            const params = [r.period, sup_cd, Number(arg_id), r.sgg_cd, r.val];
+            p = p.then(() => new Promise((res, rej) => {
+              logQuery(sql, params);
+              db.run(sql, params, function(err) {
+                if (err) return rej(err);
+                // node-sqlite3: insert면 lastID 설정, upsert-update면 lastID 없음
+                if (this.lastID) inserted++;
+                else updated++;
+                res();
+              });
+            }));
+          });
+
+          p.then(() => {
+            db.run('COMMIT', commitErr => {
+              if (commitErr) { logError('data:saveValuesBulk.commit', commitErr); return reject(commitErr); }
+              resolve({ inserted, updated, total: rows.length });
+            });
+          }).catch(e => {
+            logError('data:saveValuesBulk.run', e);
+            db.run('ROLLBACK', () => reject(e));
+          });
+        });
+      });
+    });
+  });
 };
