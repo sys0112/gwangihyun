@@ -21,7 +21,7 @@
       const vm = global.__sggVm;
       if (vm && Array.isArray(vm.sggOptions)) {
         vm.sggOptions = list;
-        if (!vm.region && list.length) vm.region = list[0].bjcd; // 자동 선택 원치 않으면 이 줄 제거
+        // if (!vm.region && list.length) vm.region = list[0].bjcd; // 자동 선택 원치 않으면 이 줄 제거
       }
       return list;
     } catch (e) {
