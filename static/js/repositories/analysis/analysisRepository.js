@@ -30,7 +30,8 @@ module.exports = (db, ipcMain) => {
         endYear,
         sgg,           // = sgg_code
         stdMethod,     // 'Z-score' | 'Rescaling'
-        paramMethod = []  // ['01','03', ...]  ← 체크된 것만
+        paramMethod = [],  // ['01','03', ...]  ← 체크된 것만
+        weights = {}
       } = results || {};
   
       if (!demand || !startYear || !endYear || !sgg || !stdMethod || !paramMethod.length) {
@@ -39,7 +40,7 @@ module.exports = (db, ipcMain) => {
   
      
       // 선택된 param만 처리
-      const selectedParams = paramMethod.filter(p => PARAM_COL_MAP[p]);
+      const selectedParams = paramMethod;
 
       console.log("selectedParams//", selectedParams);
   
@@ -81,7 +82,6 @@ module.exports = (db, ipcMain) => {
   
       await runAsync(db, 'BEGIN');
 
-      console.log("ㅋㅋㅋㅋ");
       try {
         // 1) 통계값(평균/표준편차/최대/최소) — param별로 한 번에
         const placeholders = selectedParams.map(() => '?').join(',');
@@ -126,7 +126,7 @@ module.exports = (db, ipcMain) => {
 
         const statMap = {};
         statRows.forEach(r => {
-          statMap[String(r.arg).padStart(2, '0')] = {
+          statMap[String(r.arg_id)] = {
             avg:  Number(r.avg_value || 0),
             stdev:Number(r.stdev_value || 0),
             max:  Number(r.max_value || 0),
@@ -138,21 +138,21 @@ module.exports = (db, ipcMain) => {
   
         // 2) 대상 raw 행 조회
         const rawRows = await allAsync(db, `
-          SELECT period, sup_cd, sgg_cd, arg, val
-          FROM analysis
+          SELECT period, sup_cd, sgg_cd, arg_id, val
+          FROM analysis_value
           WHERE sup_cd = ?
             AND sgg_cd = ?
             AND period BETWEEN ? AND ?
-            AND arg IN (${placeholders})
-          ORDER BY period, sgg_cd, arg
+            AND arg_id IN (${placeholders})
+          ORDER BY period, sgg_cd, arg_id
         `, [demand, sgg, startYear, endYear, ...selectedParams]);
-  
+        console.log(rawRows, "aaz");
+
         // 3) (period, supplier_code, alt_code, sgg_code) 키로 피벗
         const pivot = new Map(); // key -> rowObj
-  
         for (const row of rawRows) {
-          const key = `${row.period}|${row.sup_cd}|${row.sgg_cd}`;
-          const pcode = String(row.arg).padStart(2, '0');
+          const key = `${row.period}|${row.sup_cd}|${row.sgg_cd}|${row.arg_id}`;   
+          const pcode = String(row.arg_id);
           const stats = statMap[pcode] || { avg:0, stdev:0, max:0, min:0 };
   
           // Z-score / Rescaling 계산
@@ -170,29 +170,57 @@ module.exports = (db, ipcMain) => {
           if (!pivot.has(key)) {
             pivot.set(key, {
               period: row.period,
-              supplier_code: row.sup_cd,
-              sgg_code: row.sgg_cd,
-              std1_dtype: stdMethod,
-              weight_dtype: stdMethod
+              sup_cd: row.sup_cd,
+              sgg_cd: row.sgg_cd,
+              transform: stdMethod
               // param 컬럼들은 필요 시 채워짐
             });
           }
-  
+
           // param 코드 → 컬럼명 매핑 후 값 세팅
-          const col = PARAM_COL_MAP[pcode];
+          const col = 'norm_val';
           if (col) {
             pivot.get(key)[col] = calc;
           }
+
         }
-        console.log("ㅋㅋ대안이다", pivot);
-  
+        console.log("대안p", pivot);
+        console.log("가중p", weights);
+        
+        const perArg = new Map();
+
+        for (const [k, rec] of pivot) {
+          // k = '2023|SUP001|4182000000|1'
+          const parts = k.split('|');
+          const argId = Number(parts[3]); // 마지막이 arg_id
+          const baseKey = parts.filter((_, i) => i !== 3).join('|');
+          console.log(baseKey,"baseKey ㅋ");
+
+          const norm = Number(rec.norm_val ?? 0);
+          const w = Number(weights[argId] ?? 0);  // 퍼센트 값(예: 50)
+          console.log(w,"퍼센티지 ㅋ");
+          const wRatio = w / 100;
+
+          if (!perArg.has(baseKey)) {
+            perArg.set(baseKey, { baseKey: baseKey, sum_weighted: 0, sum_raw: 0, weight: w });
+          }
+          const acc = perArg.get(baseKey);
+
+          // 가중합(일반적으로 곱해서 더함)
+          acc.sum_weighted += norm * wRatio;
+          // 참고용 원시합
+          //acc.sum_raw += norm;
+        }
+                
+        console.log('arg_id 별 결과:', perArg);
+
         // 4) 기존 겹치는 키 삭제 후 insert (간단 수행)
         const rowsToInsert = [...pivot.values()];
         for (const r of rowsToInsert) {
-          await runAsync(db, `
-            DELETE FROM result
-            WHERE period = ? AND sup_cd = ? AND sgg_cd = ? AND wt_dt= ? 
-          `, [r.period, r.supplier_code, r.sgg_code, r.std1_dtype]);
+          // await runAsync(db, `
+          //   DELETE FROM result
+          //   WHERE period = ? AND sup_cd = ? AND sgg_cd = ? AND wt_dt= ? 
+          // `, [r.period, r.supplier_code, r.sgg_code, r.std1_dtype]);
   
           // INSERT 컬럼/값 동적 구성
           const baseCols = ['period','sup_cd','sgg_cd','wt_dt'];

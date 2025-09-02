@@ -212,6 +212,7 @@ window.AnalysisPage = {
     
       for (const arg of args) {
         const argKey = arg.arg_nm;
+        const argKeyid = arg.arg_id;
         const chkId = `chk${argKey}`;
         const valId = `val${argKey}`;
 
@@ -222,7 +223,7 @@ window.AnalysisPage = {
         div.innerHTML = `
           <div class="input-group-text">
             <input class="form-check-input mt-0" type="checkbox"
-                   id="chk${arg.arg_nm}" name="paramMethod" value="${String(arg.arg_id).padStart(2, '0')}">
+                   id="chk${arg.arg_nm}" name="paramMethod" value="${String(arg.arg_id)}">
             <label class="form-check-label ms-1" for="chk${arg.arg_nm}">${arg.arg_nm}</label>
           </div>
           <input type="number" class="form-control text-end"
@@ -232,6 +233,7 @@ window.AnalysisPage = {
         container.appendChild(div);
         this.factors.push({
           key: argKey,
+          keyid: argKeyid,
           chk: `#${chkId}`,
           val: `#${valId}`
         });
@@ -302,7 +304,7 @@ window.AnalysisPage = {
         const checked = document.querySelector(f.chk)?.checked;
         if (checked) {
           const percent = Number(document.querySelector(f.val)?.value || 0);
-          selected.push({ key: f.key, percent });
+          selected.push({ key: f.keyid, percent });
         }
       }
       console.log(selected,"ㅌㅌㅌㅌ");
