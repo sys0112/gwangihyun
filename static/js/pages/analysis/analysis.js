@@ -11,9 +11,9 @@ window.AnalysisPage = {
             <div class="col-md-3">
               <label class="form-label">수요처</label>
               <select class="form-select form-select-sm" id="demandSelect" v-model="demand">
-                <option value="01">생활</option>
-                <option value="02">공업</option>
-                <option value="03">농업</option>
+                <option value="SUP001">생활</option>
+                <option value="SUP002">공업</option>
+                <option value="SUP003">농업</option>
               </select>
             </div>
             <div class="col-md-3">
@@ -64,89 +64,8 @@ window.AnalysisPage = {
             
             <div class="col-md-3">
               <label class="form-label">사용자정의(가중치)</label>
-              <div class="d-flex flex-wrap gap-2">
-                
-                <!-- rel -->
-                <div class="input-group input-group-sm" style="width:150px;">
-                  <div class="input-group-text">
-                    <input class="form-check-input mt-0" type="checkbox" id="chkRel" name="paramMethod" value="01">
-                    <label class="form-check-label ms-1" for="chkRel">rel</label>
-                  </div>
-                  <input type="number" class="form-control text-end" id="valRel" placeholder="%" value="30">
-                </div>
-
-                <!-- time_Rel -->
-                <div class="input-group input-group-sm" style="width:150px;">
-                  <div class="input-group-text">
-                    <input class="form-check-input mt-0" type="checkbox" id="chkTimeRel" name="paramMethod" value="02">
-                    <label class="form-check-label ms-1" for="chkTimeRel">time_Rel</label>
-                  </div>
-                  <input type="number" class="form-control text-end" id="valTimeRel" placeholder="%" value="20">
-                </div>
-
-                <!-- res -->
-                <div class="input-group input-group-sm" style="width:150px;">
-                  <div class="input-group-text">
-                    <input class="form-check-input mt-0" type="checkbox" id="chkRes" name="paramMethod" value="03">
-                    <label class="form-check-label ms-1" for="chkRes">res</label>
-                  </div>
-                  <input type="number" class="form-control text-end" id="valRes" placeholder="%" value="50">
-                </div>
-
-                <!-- Vul -->
-                <div class="input-group input-group-sm" style="width:150px;">
-                  <div class="input-group-text">
-                    <input class="form-check-input mt-0" type="checkbox" id="chkVul" name="paramMethod" value="04">
-                    <label class="form-check-label ms-1" for="chkVul">Vul</label>
-                  </div>
-                  <input type="number" class="form-control text-end" id="valVul" placeholder="%">
-                </div>
-
-                <!-- maxVul -->
-                <div class="input-group input-group-sm" style="width:150px;">
-                  <div class="input-group-text">
-                    <input class="form-check-input mt-0" type="checkbox" id="chkMaxVul" name="paramMethod" value="05">
-                    <label class="form-check-label ms-1" for="chkMaxVul">maxVul</label>
-                  </div>
-                  <input type="number" class="form-control text-end" id="valMaxVul" placeholder="%">
-                </div>
-
-                <!-- economics -->
-                <div class="input-group input-group-sm" style="width:150px;">
-                  <div class="input-group-text">
-                    <input class="form-check-input mt-0" type="checkbox" id="chkEconomics" name="paramMethod" value="06">
-                    <label class="form-check-label ms-1" for="chkEconomics">economics</label>
-                  </div>
-                  <input type="number" class="form-control text-end" id="valEconomics" placeholder="%">
-                </div>
-
-                <!-- energy_Use -->
-                <div class="input-group input-group-sm" style="width:150px;">
-                  <div class="input-group-text">
-                    <input class="form-check-input mt-0" type="checkbox" id="chkEnergyUse" name="paramMethod" value="07">
-                    <label class="form-check-label ms-1" for="chkEnergyUse">energy_Use</label>
-                  </div>
-                  <input type="number" class="form-control text-end" id="valEnergyUse" placeholder="%">
-                </div>
-
-                <!-- tn -->
-                <div class="input-group input-group-sm" style="width:150px;">
-                  <div class="input-group-text">
-                    <input class="form-check-input mt-0" type="checkbox" id="chkTn" name="paramMethod" value="08">
-                    <label class="form-check-label ms-1" for="chkTn">tn</label>
-                  </div>
-                  <input type="number" class="form-control text-end" id="valTn" placeholder="%">
-                </div>
-
-                <!-- fai -->
-                <div class="input-group input-group-sm" style="width:150px;">
-                  <div class="input-group-text">
-                    <input class="form-check-input mt-0" type="checkbox" id="chkFai" name="paramMethod" value="09">
-                    <label class="form-check-label ms-1" for="chkFai">fai</label>
-                  </div>
-                  <input type="number" class="form-control text-end" id="valFai" placeholder="%">
-                </div>
-
+              <div class="d-flex flex-wrap gap-2" id="argContainer">
+                <!-- 여기에 JS가 동적으로 항목 삽입 -->
               </div>
             </div>
 
@@ -229,7 +148,9 @@ window.AnalysisPage = {
   `,
   data() {
     return {
+      region: '',
       sggOptions: [],
+      factors: []
     };
   },
   mounted() {
@@ -240,7 +161,8 @@ window.AnalysisPage = {
         console.log("✅ initRawDataGrid 호출됨");
         this.initCategoryGrid();
         this.initWeightGrid();
-        this.loadSggOptions();
+        this.loadArgsAndRender();
+        loadSggOptions();
     }, 300);  // 100~300ms 정도로 시작
   },
   methods: {
@@ -279,19 +201,44 @@ window.AnalysisPage = {
         ]
         });
     },
-    async loadSggOptions() {
-      try {
-        const rows = await window.DB.getSggList();
-        // 문자열로 정규화(안전)
-        this.sggOptions = (rows || []).map(r => ({
-          bjcd: String(r.bjcd),
-          name: String(r.name),
-        }));
-        console.log('sgg 성공', this.sggOptions.length);
-      } catch (e) {
-        console.error('getSggList 실패:', e);
-        this.sggOptions = [];
+    async loadArgsAndRender() {
+      // 1. DB에서 arg 목록 가져오기 (Electron preload나 ipcRenderer 통해)
+      const args = await window.DB.getArgsData(); // 예: [{ arg_id: 1, arg_nm: 'rel' }, ...]
+    
+      const container = document.getElementById('argContainer');
+      container.innerHTML = ''; // 초기화
+
+      this.factors = [];
+    
+      for (const arg of args) {
+        const argKey = arg.arg_nm;
+        const chkId = `chk${argKey}`;
+        const valId = `val${argKey}`;
+
+        const div = document.createElement('div');
+        div.className = 'input-group input-group-sm';
+        div.style.width = '150px';
+    
+        div.innerHTML = `
+          <div class="input-group-text">
+            <input class="form-check-input mt-0" type="checkbox"
+                   id="chk${arg.arg_nm}" name="paramMethod" value="${String(arg.arg_id).padStart(2, '0')}">
+            <label class="form-check-label ms-1" for="chk${arg.arg_nm}">${arg.arg_nm}</label>
+          </div>
+          <input type="number" class="form-control text-end"
+                 id="val${arg.arg_nm}" placeholder="%">
+        `;
+    
+        container.appendChild(div);
+        this.factors.push({
+          key: argKey,
+          chk: `#${chkId}`,
+          val: `#${valId}`
+        });
+        
+
       }
+      console.log(this.factors,"ㅇㅇㅇ");
     },
     async runAnalysis() {
       const ts = new Date().toLocaleString('ko-KR', { hour12: false, timeZone: 'Asia/Seoul' });
@@ -316,6 +263,17 @@ window.AnalysisPage = {
       // try { ... } catch 블록은 그대로 유지
     },
     async runResult() {
+      ModalManager.confirmModal.show(
+        "설정 초기화",
+        "설정을 초기화하시겠습니까?",
+        () => {
+          //this.resetSettings();  // ✅ 확인 눌렀을 때 실행할 로직
+        },
+        () => {
+          console.log("초기화 취소됨");
+        }
+      );
+      // ModalManager.dangerModal.show("⚠ 위험", "이 작업은 되돌릴 수 없습니다!");
       // 1) 화면의 검색 조건 수집
       const results = {
         demand: document.querySelector('#demandSelect')?.value || null, // = supplier_code
@@ -326,7 +284,7 @@ window.AnalysisPage = {
     
         // 여러 param 동시 선택(체크박스)
         paramMethod: [...document.querySelectorAll('input[name="paramMethod"]:checked')].map(el => el.value),
-    
+        
         // (선택) 사용자정의 가중치 등 필요시 같이 전달
       };
     
@@ -337,25 +295,17 @@ window.AnalysisPage = {
       const weightMode = document.querySelector('input[name=weightMode]:checked')?.value || 'equal'; // 'equal' | 'custom'
     
       // 체크된 항목만 수집 (rel, time_Rel, res, Vul, maxVul, economics, energy_Use)
-      const factors = [
-        { key: 'rel',        chk: '#chkRel',        val: '#valRel' },
-        { key: 'time_Rel',   chk: '#chkTimeRel',    val: '#valTimeRel' },
-        { key: 'res',        chk: '#chkRes',        val: '#valRes' },
-        { key: 'Vul',        chk: '#chkVul',        val: '#valVul' },
-        { key: 'maxVul',     chk: '#chkMaxVul',     val: '#valMaxVul' },
-        { key: 'economics',  chk: '#chkEconomics',  val: '#valEconomics' },
-        { key: 'energy_Use', chk: '#chkEnergyUse',  val: '#valEnergyUse' },
-      ];
-    
+      console.log(this.factors,"ㅌㅌㅌ");
+      
       const selected = [];
-      for (const f of factors) {
+      for (const f of this.factors) {
         const checked = document.querySelector(f.chk)?.checked;
         if (checked) {
           const percent = Number(document.querySelector(f.val)?.value || 0);
           selected.push({ key: f.key, percent });
         }
       }
-    
+      console.log(selected,"ㅌㅌㅌㅌ");
       // 동일가중치면 선택된 항목 수로 자동 분배
       results.weights = {};
       if (weightMode === 'equal') {

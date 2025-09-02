@@ -75,3 +75,32 @@ CREATE TABLE result_detail (
 );
 CREATE INDEX ix_result_detail_alt ON result_detail(run_id, alt_idx);
 CREATE INDEX ix_result_detail_arg ON result_detail(arg_id);
+
+CREATE TABLE sgg (
+  id      INTEGER PRIMARY KEY,
+  bjcd    TEXT NOT NULL CHECK(length(bjcd)=10),  -- 법정동코드 (시군구)
+  name    TEXT NOT NULL,                         -- 시군구명
+  divi    TEXT,                                  -- 분류코드(HJD007)
+  scls    TEXT,                                  -- 축척 코드
+  fmta    TEXT,                                  -- 메타 일련코드
+  UNIQUE (bjcd)
+);
+CREATE INDEX ix_sgg_bjcd ON sgg(bjcd);
+CREATE INDEX ix_sgg_name ON sgg(name);
+
+CREATE TABLE basin_code (
+  id     INTEGER PRIMARY KEY,                  -- 자동증가 PK (rowid)
+  dtype  TEXT NOT NULL CHECK (dtype IN ('B','M','S')),
+  code   CHAR(6) NOT NULL,
+  name   TEXT NOT NULL,
+
+  -- 계층을 쓸 거면 parent_id로 (선택)
+  parent_id INTEGER REFERENCES basin_code(id)
+             ON UPDATE CASCADE ON DELETE SET NULL,
+
+  -- 도메인 고유성은 여전히 보장
+  CONSTRAINT uq_basin_dtype_code UNIQUE (dtype, code)
+);
+-- 조회 최적화(선택)
+CREATE INDEX ix_basin_dtype_code ON basin_code(dtype, code);
+CREATE INDEX ix_basin_parent     ON basin_code(parent_id);

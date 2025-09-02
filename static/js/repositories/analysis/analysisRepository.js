@@ -2,81 +2,25 @@
 const { logQuery, logError } = require('../utils/logger');
 
 const PARAM_COL_MAP = {
-  '01': 'param_rel',
-  '02': 'param_time_rel',
-  '03': 'param_res',
-  '04': 'param_vul',
-  '05': 'param_max_vul',
-  '06': 'param_economics',
-  '07': 'param_energy_use',
-  '08': 'param_t_n',
-  '09': 'param_fai',
+  '01': 'arg_rel',
+  '02': 'arg_trel',
+  '03': 'arg_res',
+  '04': 'arg_vul',
+  '05': 'arg_mvul',
+  '06': 'arg_eco',
+  '07': 'arg_ene_use',
+  '08': 'arg_t_n',
+  '09': 'arg_fai',
 };
 
 module.exports = (db, ipcMain) => {
-    ipcMain.handle('analysis:getRawData', () => {
-        const query = 'SELECT * FROM raw_data';
-        logQuery(query);
-        return new Promise((resolve, reject) => {
-            db.all(query, (err, rows) => {
-                if (err) {
-                    //console.error('analysis:getRawData', err);
-                    logError('analysis:getRawData', err);
-                    reject(err);
-                } else {
-                    resolve(rows);
-                    console.error('테이블 raw_data', rows);
-                }
-            });
+    ipcMain.handle('result:getArgs', async () => {
+      return new Promise((resolve, reject) => {
+        db.all('SELECT arg_id, arg_nm FROM analysis_arg ORDER BY arg_id', (err, rows) => {
+          if (err) reject(err);
+          else resolve(rows);
         });
-    });
-
-    ipcMain.handle('analysis:getCategoryData', () => {
-        const query = 'SELECT * FROM category_data';
-        logQuery(query);
-        return new Promise((resolve, reject) => {
-            db.all(query, (err, rows) => {
-                if (err) {
-                    logError('analysis:getCategoryData', err);
-                    reject(err);
-                } else {
-                    resolve(rows);
-                }
-            });
-        });
-    });
-
-    ipcMain.handle('analysis:getWeightData', () => {
-        const query = 'SELECT * FROM weight_data';
-        logQuery(query);
-        return new Promise((resolve, reject) => {
-            db.all(query, (err, rows) => {
-                if (err) {
-                    logError('analysis:getWeightData', err);
-                    reject(err);
-                } else {
-                    resolve(rows);
-                }
-            });
-        });
-    });
-
-    ipcMain.handle('analysis:getSggList', () => {
-        const query = `
-          SELECT bjcd, name
-            FROM sgg
-           ORDER BY name
-        `;
-        return new Promise((resolve, reject) => {
-          db.all(query, (err, rows) => {
-            if (err) {
-              console.error('analysis:getSggList error:', err);
-              reject(err);
-            } else {
-              resolve(rows);
-            }
-          });
-        });
+      });
     });
 
     ipcMain.handle('result:run', async (_evt, results) => {
@@ -148,29 +92,29 @@ module.exports = (db, ipcMain) => {
         const statRows = await allAsync(db, `
            SELECT 
               *
-            FROM analysis a
+            FROM analysis_value a
             JOIN (
               SELECT 
-                param,
-                AVG(value) AS avg_value,
+                arg_id,
+                AVG(val) AS avg_value,
                 CASE 
-                  WHEN COUNT(*) > 1 THEN sqrt(AVG(value * value) - AVG(value) * AVG(value))
+                  WHEN COUNT(*) > 1 THEN sqrt(AVG(val * val) - AVG(val) * AVG(val))
                   ELSE 0
                 END AS stdev_value,
-                MAX(value) AS max_value,
-                MIN(value) AS min_value
-              FROM analysis
-              WHERE supplier_code = ?
-                AND sgg_code = ?
+                MAX(val) AS max_value,
+                MIN(val) AS min_value
+              FROM analysis_value
+              WHERE sup_cd = ?
+                AND sgg_cd = ?
                 AND period BETWEEN ? AND ?
-                AND param IN (${placeholders})
-              GROUP BY param
+                AND arg_id IN (${placeholders})
+              GROUP BY arg_id
             ) stats
-            ON a.param = stats.param
-            WHERE a.supplier_code = ?
-              AND a.sgg_code = ?
+            ON a.arg_id = stats.arg_id
+            WHERE a.sup_cd = ?
+              AND a.sgg_cd = ?
               AND a.period BETWEEN ? AND ?
-              AND a.param IN (${placeholders})
+              AND a.arg_id IN (${placeholders})
         `, [
           // 서브쿼리 파라미터
           demand, sgg, startYear, endYear, ...selectedParams,
@@ -182,7 +126,7 @@ module.exports = (db, ipcMain) => {
 
         const statMap = {};
         statRows.forEach(r => {
-          statMap[String(r.param).padStart(2, '0')] = {
+          statMap[String(r.arg).padStart(2, '0')] = {
             avg:  Number(r.avg_value || 0),
             stdev:Number(r.stdev_value || 0),
             max:  Number(r.max_value || 0),
@@ -194,30 +138,30 @@ module.exports = (db, ipcMain) => {
   
         // 2) 대상 raw 행 조회
         const rawRows = await allAsync(db, `
-          SELECT period, supplier_code, alt_code, sgg_code, param, value
+          SELECT period, sup_cd, sgg_cd, arg, val
           FROM analysis
-          WHERE supplier_code = ?
-            AND sgg_code = ?
+          WHERE sup_cd = ?
+            AND sgg_cd = ?
             AND period BETWEEN ? AND ?
-            AND param IN (${placeholders})
-          ORDER BY period, alt_code, sgg_code, param
+            AND arg IN (${placeholders})
+          ORDER BY period, sgg_cd, arg
         `, [demand, sgg, startYear, endYear, ...selectedParams]);
   
         // 3) (period, supplier_code, alt_code, sgg_code) 키로 피벗
         const pivot = new Map(); // key -> rowObj
   
         for (const row of rawRows) {
-          const key = `${row.period}|${row.supplier_code}|${row.sgg_code}`;
-          const pcode = String(row.param).padStart(2, '0');
+          const key = `${row.period}|${row.sup_cd}|${row.sgg_cd}`;
+          const pcode = String(row.arg).padStart(2, '0');
           const stats = statMap[pcode] || { avg:0, stdev:0, max:0, min:0 };
   
           // Z-score / Rescaling 계산
           let calc = 0;
           if (stdMethod === 'Z-score') {
-            calc = (stats.stdev === 0) ? 0 : (Number(row.value) - stats.avg) / stats.stdev;
+            calc = (stats.stdev === 0) ? 0 : (Number(row.val) - stats.avg) / stats.stdev;
           } else if (stdMethod === 'Rescaling') {
             const range = (stats.max - stats.min);
-            calc = (range === 0) ? 0 : (Number(row.value) - stats.min) / range;
+            calc = (range === 0) ? 0 : (Number(row.val) - stats.min) / range;
           } else {
             calc = 0;
           }
@@ -226,8 +170,8 @@ module.exports = (db, ipcMain) => {
           if (!pivot.has(key)) {
             pivot.set(key, {
               period: row.period,
-              supplier_code: row.supplier_code,
-              sgg_code: row.sgg_code,
+              supplier_code: row.sup_cd,
+              sgg_code: row.sgg_cd,
               std1_dtype: stdMethod,
               weight_dtype: stdMethod
               // param 컬럼들은 필요 시 채워짐
@@ -247,11 +191,11 @@ module.exports = (db, ipcMain) => {
         for (const r of rowsToInsert) {
           await runAsync(db, `
             DELETE FROM result
-            WHERE period = ? AND supplier_code = ? AND sgg_code = ? AND std1_dtype= ? AND weight_dtype= ?
-          `, [r.period, r.supplier_code, r.sgg_code, r.std1_dtype, r.weight_dtype]);
+            WHERE period = ? AND sup_cd = ? AND sgg_cd = ? AND wt_dt= ? 
+          `, [r.period, r.supplier_code, r.sgg_code, r.std1_dtype]);
   
           // INSERT 컬럼/값 동적 구성
-          const baseCols = ['period','supplier_code','sgg_code','std1_dtype'];
+          const baseCols = ['period','sup_cd','sgg_cd','wt_dt'];
           const valueCols = Object.keys(PARAM_COL_MAP).map(p => PARAM_COL_MAP[p]);
           const allCols = [...baseCols, ...valueCols];
   
@@ -268,10 +212,10 @@ module.exports = (db, ipcMain) => {
           const rawRows = await allAsync(db, `
             SELECT *
             FROM result
-            WHERE supplier_code = ?
-              AND sgg_code = ?
+            WHERE sup_cd = ?
+              AND sgg_cd = ?
               AND period BETWEEN ? AND ?
-              AND weight_dtype = ?
+              AND wt_dt = ?
           `, [demand, sgg, startYear, endYear, stdMethod]);
         }
   
