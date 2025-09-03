@@ -355,6 +355,38 @@ function deduceFieldNames(rows) {
   return Array.from(set);
 }
 
+function inferEpsgFromPrj(prjText) {
+  if (!prjText) return 'EPSG:4326';
+  const s = prjText.toUpperCase();
+
+  // 흔한 표기들 우선
+  if (s.includes('WEB MERCATOR') || s.includes('3857') || s.includes('MERCATOR_AUXILIARY_SPHERE')) return 'EPSG:3857';
+  if (s.includes('WGS_84') || s.includes('GCS_WGS_1984')) return 'EPSG:4326';
+
+  // Korea 2000 (GRS80)
+  if (s.includes('KOREA 2000') || s.includes('GRS 80') || s.includes('GRS80')) {
+    // 중앙대역 단서(central/127)
+    if (s.includes('CENTRAL') || s.includes('127')) return 'EPSG:5186'; // Central Belt 2010
+    return 'EPSG:5179'; // Unified CS
+  }
+
+  // Korean 1985 / Bessel (Modified Central Belt)
+  if (s.includes('BESSEL') || s.includes('KOREAN 1985') || s.includes('TOKYO')) {
+    return 'EPSG:5174';
+  }
+
+  // 그 외: 한국 TM로 가정
+  return 'EPSG:5179';
+}
+
+function isClearlyMeters(geojson) {
+  try {
+    const any = geojson?.features?.[0]?.geometry?.coordinates;
+    const findNum = (a) => Array.isArray(a) ? findNum(a[0]) : (typeof a === 'number' ? a : null);
+    const v = findNum(any);
+    return Number.isFinite(v) && Math.abs(v) > 1000; // 경도/위도(도)는 수천까지 가지 않음
+  } catch { return false; }
+}
 // ─────────────────────────────────────────────────────────────────────────────
 // 여러 레이어 ZIP 버퍼를 하나의 ZIP으로 병합 (각 레이어 .cpg 누락 시 보강)
 // defaultEncoding: 병합 후 누락된 .cpg에 써줄 인코딩 문자열
@@ -401,9 +433,37 @@ async function mergeZipsToSingleZip(targetPath, zipBuffersOrPromises, defaultEnc
     })().catch(reject);
   });
 }
+function findCaseInsensitive(dir, filename) {
+  const files = fs.readdirSync(dir);
+  const lower = filename.toLowerCase();
+  const hit = files.find(f => f.toLowerCase() === lower);
+  return hit ? path.join(dir, hit) : null;
+}
 
+function resolveExistingDir(app, dir) {
+  const cand = [];
+  // 1) 절대경로 그대로
+  if (path.isAbsolute(dir)) cand.push(dir);
+  // 2) 앱 루트 기준
+  try { cand.push(path.resolve(app.getAppPath(), dir)); } catch {}
+  // 3) 현재 작업 디렉토리 기준
+  cand.push(path.resolve(process.cwd(), dir));
+  // 4) 이 파일 기준 상위 몇 단계
+  cand.push(path.resolve(__dirname, '../../..', dir));
+  // 5) resourcesPath 기준(패키징 대비)
+  if (process.resourcesPath) cand.push(path.resolve(process.resourcesPath, dir));
 
-
+  const tried = [];
+  for (const d of cand) {
+    const abs = path.normalize(d);
+    if (tried.includes(abs)) continue;
+    tried.push(abs);
+    try {
+      if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) return { dir: abs, tried };
+    } catch {}
+  }
+  return { dir: null, tried };
+}
 module.exports = function registerShapefileHandlers(ipcMain, app) {
   ipcMain.handle('shapefile:exportEditedShapefile', async (_evt, payload) => {
     const { pointsGeoJSON, linesGeoJSON } = payload || {};
@@ -444,63 +504,97 @@ module.exports = function registerShapefileHandlers(ipcMain, app) {
 
   // ===== 불러오기 핸들러 =====
   ipcMain.handle('shapefile:loadZip', async (_evt, providePath) => {
-      let zipPath = providePath;
-      if (!zipPath) {
-        const { canceled, filePaths } = await dialog.showOpenDialog({
-          title: 'Shapefile ZIP 선택',
-          filters: [{ name: 'ZIP Archive', extensions: ['zip'] }],
-          properties: ['openFile']
-        });
-        if (canceled || !filePaths?.length) return;
-        zipPath = filePaths[0];
-      }
+    let zipPath = providePath;
+    if (!zipPath) {
+      const { canceled, filePaths } = await dialog.showOpenDialog({
+        title: 'Shapefile ZIP 선택',
+        filters: [{ name: 'ZIP Archive', extensions: ['zip'] }],
+        properties: ['openFile']
+      });
+      if (canceled || !filePaths?.length) return;
+      zipPath = filePaths[0];
+    }
 
-      const tmpDir = await unzipToTempDir(zipPath);
-      const pairs = findAllShpPairs(tmpDir);
-      if (!pairs.length) {
-        return {
-          ok: true,
-          nodesGeoJSON: { type:'FeatureCollection', features:[] },
-          linesGeoJSON: { type:'FeatureCollection', features:[] }
-        };
-      }
-
-      const allPoints = [];
-      const allLines  = [];
-      for (const { shp, dbf } of pairs) {
-        try {
-          const baseDir = path.dirname(shp);
-          const baseName = path.basename(shp, '.shp');
-          const encoding = resolveDbfEncoding(baseDir, baseName);
-
-          // 인코딩을 명시해서 읽기 (shp, dbf 둘 다 넘김)
-          let fc;
-          try {
-            fc = await shapefile.read(shp, dbf, { encoding });
-            if (!fc || !fc.features) {
-              try { fc = await shapefile.read(shp, dbf, { encoding: 'cp949' }); } catch {}
-              if (!fc || !fc.features) { try { fc = await shapefile.read(shp, dbf, { encoding: 'utf-8' }); } catch {} }
-            }
-          } catch (e) {
-            // Unknown encoding 등으로 바로 예외가 난 경우
-            try { fc = await shapefile.read(shp, dbf, { encoding: 'euc-kr' }); } catch {}
-            if (!fc || !fc.features) { try { fc = await shapefile.read(shp, dbf, { encoding: 'utf-8' }); } catch {} }
-          }
-          if (!fc || !fc.features) continue;
-
-          const { points, lines } = normalizeToPointsAndLines(fc);
-          allPoints.push(...points);   // ✅ 올바른 push (스프레드)
-          allLines.push(...lines);     // ✅ 올바른 push (스프레드)
-        } catch (e) {
-          console.warn('SHP read failed:', e?.message || e);
-        }
-      }
-
+    const tmpDir = await unzipToTempDir(zipPath);
+    const pairs = findAllShpPairs(tmpDir);
+    if (!pairs.length) {
       return {
         ok: true,
-        nodesGeoJSON: { type:'FeatureCollection', features: allPoints },
-        linesGeoJSON: { type:'FeatureCollection', features: allLines }
+        nodesGeoJSON: { type:'FeatureCollection', features:[] },
+        linesGeoJSON: { type:'FeatureCollection', features:[] }
       };
-    });
+    }
 
+    const allPoints = [];
+    const allLines  = [];
+    for (const { shp, dbf } of pairs) {
+      try {
+        const baseDir = path.dirname(shp);
+        const baseName = path.basename(shp, '.shp');
+        const encoding = resolveDbfEncoding(baseDir, baseName);
+
+        // 인코딩을 명시해서 읽기 (shp, dbf 둘 다 넘김)
+        let fc;
+        try {
+          fc = await shapefile.read(shp, dbf, { encoding });
+          if (!fc || !fc.features) {
+            try { fc = await shapefile.read(shp, dbf, { encoding: 'cp949' }); } catch {}
+            if (!fc || !fc.features) { try { fc = await shapefile.read(shp, dbf, { encoding: 'utf-8' }); } catch {} }
+          }
+        } catch (e) {
+          // Unknown encoding 등으로 바로 예외가 난 경우
+          try { fc = await shapefile.read(shp, dbf, { encoding: 'euc-kr' }); } catch {}
+          if (!fc || !fc.features) { try { fc = await shapefile.read(shp, dbf, { encoding: 'utf-8' }); } catch {} }
+        }
+        if (!fc || !fc.features) continue;
+
+        const { points, lines } = normalizeToPointsAndLines(fc);
+        allPoints.push(...points);   // ✅ 올바른 push (스프레드)
+        allLines.push(...lines);     // ✅ 올바른 push (스프레드)
+      } catch (e) {
+        console.warn('SHP read failed:', e?.message || e);
+      }
+    }
+
+    return {
+      ok: true,
+      nodesGeoJSON: { type:'FeatureCollection', features: allPoints },
+      linesGeoJSON: { type:'FeatureCollection', features: allLines }
+    };
+  });
+
+  ipcMain.handle('shapefile:readShpDir', async (_evt, { dir, base }) => {
+    if (!dir || !base) throw new Error('dir/base가 필요합니다.');
+    const { dir: root, tried } = resolveExistingDir(app, dir);
+    if (!root) {
+      throw new Error(`디렉터리를 찾을 수 없습니다: ${dir}\nTried:\n - ${tried.join('\n - ')}`);
+    }
+    const shp = findCaseInsensitive(root, `${base}.shp`);
+    const dbf = findCaseInsensitive(root, `${base}.dbf`);
+    if (!shp || !dbf) throw new Error(`SHP/DBF를 찾을 수 없습니다: ${dir}/${base}.*`);
+
+    // DBF 인코딩 추정: cp949 → euc-kr → utf-8 순으로 시도
+    async function readWith(enc) {
+      try { return await shapefile.read(shp, dbf, { encoding: enc }); }
+      catch { return null; }
+    }
+    let fc = await readWith('cp949') || await readWith('euc-kr') || await readWith('utf-8') || await shapefile.read(shp, dbf);
+    if (!fc || !fc.features) throw new Error('Shapefile 읽기 실패 또는 빈 레이어');
+
+    let prjText = null;
+    const prj = findCaseInsensitive(root, `${base}.prj`);
+    if (prj && fs.existsSync(prj)) {
+      try { prjText = fs.readFileSync(prj, 'utf8'); } catch {}
+    }
+
+    // ★ PRJ → EPSG 추정
+    let dataProj = inferEpsgFromPrj(prjText);
+
+    // ★ PRJ가 부정확하거나 누락된 경우 좌표값 힌트로 보정
+    if (dataProj === 'EPSG:4326' && isClearlyMeters(fc)) {
+      dataProj = 'EPSG:5179'; // 한국 TM로 보정
+    }
+
+    return { ok: true, fc, prjText, dataProj };  // ★ EPSG 함께 반환
+  });
 };

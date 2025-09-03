@@ -12,9 +12,11 @@ contextBridge.exposeInMainWorld('DB', {
     deleteArgs:   (payload) => ipcRenderer.invoke('data:deleteArgs', payload),
     argInUse:     (payload) => ipcRenderer.invoke('data:argInUse', payload),
     saveValuesBulk: (payload) => ipcRenderer.invoke('data:saveValuesBulk', payload),
+    getValues:    (opts)    => ipcRenderer.invoke('data:getValues', opts),
 });
 
 contextBridge.exposeInMainWorld('ShapefileAPI', {
   loadShapefileZip: (path) => ipcRenderer.invoke('shapefile:loadZip', path),
   exportEditedShapefile: (data) => ipcRenderer.invoke('shapefile:exportEditedShapefile', data),
+  readShpDir: (dir, base) => ipcRenderer.invoke('shapefile:readShpDir', { dir, base }),
 });

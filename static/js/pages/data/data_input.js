@@ -33,7 +33,7 @@ window.DataInputComp = {
             </select>
           </div>
           <div class="col-12 col-md-2 d-grid">
-            <button class="btn btn-primary btn-sm" @click="buildYearRows">조회</button>
+            <button class="btn btn-primary btn-sm" @click="buildYearRows">추가</button>
           </div>
         </div>
         <div class="row g-2 mt-1">

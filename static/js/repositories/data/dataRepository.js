@@ -238,4 +238,54 @@ module.exports = (db, ipcMain) => {
       });
     });
   });
+
+  /**
+   * 분석값 조회
+   * @param {number} arg_id     인자 ID
+   * @param {string} sup_cd     'SUP001'|'SUP002'|'SUP003'
+   * @param {string} fromYear   'YYYY'
+   * @param {string} toYear     'YYYY'
+   * @param {string[]} sgg_list 선택 SGG bjcd 배열 (없으면 전체)
+   * @returns [{ period:'YYYY', sgg_cd:'##########', val:number }]
+   */
+  ipcMain.handle('data:getValues', (event, {
+    arg_id, sup_cd, fromYear, toYear, sgg_list = []
+  } = {}) => {
+    const PERIOD_RE = /^\d{4}$/;
+    const okArg  = Number.isFinite(Number(arg_id));
+    const okFrom = PERIOD_RE.test(String(fromYear||''));
+    const okTo   = PERIOD_RE.test(String(toYear||''));
+    if (!okArg)  return Promise.reject(new Error('arg_id가 올바르지 않습니다.'));
+    if (!okFrom || !okTo) return Promise.reject(new Error('기간(YYYY)을 확인하세요.'));
+
+    const a = String(fromYear), b = String(toYear);
+    const lo = a < b ? a : b;
+    const hi = a < b ? b : a;
+
+    const params = [ Number(arg_id), lo, hi ];
+    let where = `WHERE arg_id = ? AND period BETWEEN ? AND ?`;
+    if (sup_cd && ['SUP001','SUP002','SUP003'].includes(String(sup_cd))) {
+      where += ` AND sup_cd = ?`;
+      params.push(String(sup_cd));
+    }
+
+    if (Array.isArray(sgg_list) && sgg_list.length) {
+      const ph = sgg_list.map(()=>'?').join(',');
+      where += ` AND sgg_cd IN (${ph})`;
+      params.push(...sgg_list.map(String));
+    }
+    const sql = `
+      SELECT period, sgg_cd, sup_cd, val
+        FROM analysis_value
+        ${where}
+       ORDER BY period, sgg_cd, sup_cd
+    `;
+    logQuery(sql, params);
+    return new Promise((resolve, reject) => {
+      db.all(sql, params, (err, rows) => {
+        if (err) { logError('data:getValues', err); return reject(err); }
+        resolve(rows || []);
+      });
+    });
+  });
 };

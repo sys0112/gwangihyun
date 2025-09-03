@@ -40,4 +40,6 @@ temp/
 *.zip
 db/
 
+files/*
+
 # *.db
