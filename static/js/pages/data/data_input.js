@@ -306,6 +306,7 @@ window.DataInputComp = {
       this.table?.download("csv", "input_data.csv");
     },
     triggerImport() { this.$refs.import?.click?.(); },
+    
     importCSV(evt) {
       const file = evt?.target?.files?.[0]; if (!file) return;
       const r = new FileReader();

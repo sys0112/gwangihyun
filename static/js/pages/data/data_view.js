@@ -328,72 +328,95 @@ window.DataViewComp={
       if(!this.years.length){ ModalManager?.alertModal?.show?.("필수 값","기간(연도)을 확인하세요."); return; }
 
       try{
-        // 분석값 조회 (인자+기간, SUP 전체)
+        // 1) 분석값 조회 (인자+기간, SUP 전체)
         const rows = await window.DB.getValues({
-          arg_id:Number(this.paramId),
-          fromYear:String(this.fromYear),
-          toYear:String(this.toYear),
+          arg_id:   Number(this.paramId),
+          fromYear: String(this.fromYear),
+          toYear:   String(this.toYear),
         });
-        const safe=(rows||[]).map(r=>({
-          period:String(r.period),
-          sgg:String(r.sgg_cd),
-          sup:r.sup_cd||'SUP002',
-          val:r.val
+
+        // 2) 안전 변환 (sup_cd를 그대로 보존)
+        const safe = (rows||[]).map(r=>({
+          period: String(r.period),
+          sgg:    String(r.sgg_cd),
+          sup:    String(r.sup_cd || ''),     // ← 그대로
+          val:    Number(r.val)
         }));
 
-        // 열(SGG) 수집
+        // 3) 컬럼 후보(SGG) 수집
         const sggs = Array.from(new Set(safe.map(r=>r.sgg))).sort();
+
+        // 4) (연도,SGG)별로 셀 값 선택 + 선택된 sup_cd도 보존
+        const prio = { SUP002:3, SUP001:2, SUP003:1 }; // 공 > 생 > 농
+        const pick = new Map();                         // key: `${y}|${s}` -> {v,p,sup,sgg}
+        const key  = (y,s)=>`${y}|${s}`;
+
+        for(const r of safe){
+          const k  = key(r.period, r.sgg);
+          const p  = prio[r.sup] || 0;
+          const cur= pick.get(k);
+          if(!cur || p > cur.p){
+            pick.set(k, { v:r.val, p, sup:r.sup, sgg:r.sgg }); // ← sup, sgg 보존
+          }
+        }
+
+        // 5) 그리드 헤더 접두어 결정: 각 SGG에서 실제로 표시될 셀들의 sup_cd 다수결(동률시 공>생>농)
+        const supCountBySgg = new Map(); // sgg -> {SUP001:n, SUP002:n, SUP003:n}
+        for(const {sup, sgg} of pick.values()){
+          if(!sup) continue;
+          let b = supCountBySgg.get(sgg);
+          if(!b){ b = {}; supCountBySgg.set(sgg, b); }
+          b[sup] = (b[sup] || 0) + 1;
+        }
+        const chosenSupBySgg = {};
+        for(const sgg of sggs){
+          const cnt = supCountBySgg.get(sgg) || {};
+          let best = 'SUP002', bestCnt = -1;            // 동률이면 공 우선
+          for(const s of ['SUP002','SUP001','SUP003']){
+            const c = cnt[s] || 0;
+            if(c > bestCnt){ bestCnt = c; best = s; }
+          }
+          chosenSupBySgg[sgg] = best;                   // 이 SGG 컬럼의 접두어 sup_cd
+        }
+
+        // 6) 컬럼 정의 (헤더에 접두어 붙임)
         const columns = [
           { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
-          ...sggs.map(code=>({ title:this.sggNameMap[code]||code, field:`SGG_${code}`, headerHozAlign:"center", hozAlign:"right" }))
+          ...sggs.map(code=>({
+            title: supPrefixFromSupCd(chosenSupBySgg[code]) + (this.sggNameMap[code] || code),
+            field: `SGG_${code}`,
+            headerHozAlign:"center",
+            hozAlign:"right"
+          }))
         ];
         this.table.setColumns(columns);
 
-        // SUP 충돌 해결: 공>생>농
-        const prio={SUP002:3, SUP001:2, SUP003:1};
-        const pick=new Map(), key=(y,s)=>`${y}|${s}`;
-        for(const r of safe){
-          const k=key(r.period,r.sgg), cur=pick.get(k), p=prio[r.sup]||0;
-          if(!cur || p>cur.p) pick.set(k,{v:r.val,p});
-        }
-
-        const data=this.years.map(y=>{
-          const row={Year:y};
+        // 7) 데이터 행 생성
+        const data = this.years.map(y=>{
+          const row = { Year: y };
           for(const s of sggs){
-            const hit=pick.get(key(String(y),s));
-            if(hit) row[`SGG_${s}`]=hit.v;
+            const hit = pick.get(key(String(y), s));
+            if(hit) row[`SGG_${s}`] = hit.v;
           }
           return row;
         });
         this.table.setData(data);
 
-        // 맵 캐시
-        this.yearValueMap={};
+        // 8) 맵 캐시
+        this.yearValueMap = {};
         for(const y of this.years.map(String)){
-          this.yearValueMap[y]={};
+          const dict = {};
           for(const s of sggs){
-            const hit=pick.get(`${y}|${s}`);
-            if(hit) this.yearValueMap[y][s]=hit.v;
+            const hit = pick.get(`${y}|${s}`);
+            if(hit) dict[s] = hit.v;
           }
+          this.yearValueMap[y] = dict;
         }
-        const firstY = String(this.years[0]);
-        const dict = this.yearValueMap[firstY] || {};
-        console.log('[DBG] years:', this.years);
-        console.log('[DBG] dict size for', firstY, ':', Object.keys(dict).length);
-        console.log('[DBG] sample data codes:', Object.keys(dict).slice(0, 10));
-        // SHP 로드는 백그라운드로 시작 → 끝나면 렌더
+
+        // 9) SHP 로드 후 첫 연도 렌더
         this.loadSggAsync().then(()=>{ this.renderMapForYear(String(this.years[0])); });
-        const matchedList = [];
-        this.sggSource.forEachFeature((f)=>{
-          const id = f.ol_uid || f.getId() || f;
-          const v  = joinMap.get(id);
-          if (v == null) return;
-          const p = f.getProperties?.()||{};
-          const code = extractSggCodeFromProps(p);
-          const name = this.sggNameMap[code] || extractSggNameFromProps(p) || code;
-          matchedList.push({code, name, v});
-        });
-        console.table(matchedList);
+
+        // (참고) 이전에 있던 joinMap 디버그(console.table(matchedList))는 여기 scope에 없으니 삭제하세요.
       }catch(e){
         console.error(e);
         ModalManager?.dangerModal?.show?.("조회 실패", e?.message || "조회 중 오류가 발생했습니다.");
