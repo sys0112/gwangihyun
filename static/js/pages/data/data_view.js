@@ -5,6 +5,20 @@
 const SGG_SHAPE_DIR  = 'files';      // 필요시 절대경로
 const SGG_SHAPE_BASE = 'N3A_G0100000';
 
+// === 성능 옵션 ===
+const PERF = {
+  // 폴리곤 위 숫자 라벨(값) 표시 여부 — 끄면 가장 큰 체감 개선
+  SHOW_LABELS: false,
+  // 라벨을 켠다면, 이 줌 이상에서만 표시
+  LABEL_MIN_ZOOM: 9,
+  // 포인터무브(tooltip) 처리 간격 (ms) — 히트테스트 비용 감소
+  POINTERMOVE_THROTTLE_MS: 50,
+  // 도형 단순화 허용 오차(미터 계열 투영에서 m 단위; 5179/5186/3857에 적합)
+  SIMPLIFY_TOL_M: 120,
+  // Vector 레이어를 캔버스 1장으로 그리기(빠름, 상호작용 약간 제한)
+  RENDER_MODE_IMAGE: true
+};
+
 function supPrefixFromSupCd(sup_cd){
   switch (String(sup_cd || '').trim()) {
     case 'SUP001': return '생_';
@@ -192,15 +206,38 @@ window.DataViewComp={
 
       // 빈 벡터 레이어(스타일은 renderMapForYear에서 설정)
       this.sggSource = new ol.source.Vector({ features:[] });
-      this.sggLayer  = new ol.layer.Vector({ source:this.sggSource, declutter:true });
+      // this.sggLayer  = new ol.layer.Vector({ source:this.sggSource, declutter:true });
+      this.sggLayer  = new ol.layer.Vector({
+        source: this.sggSource,
+        declutter: false,
+        renderMode: PERF.RENDER_MODE_IMAGE ? 'image' : 'vector',
+        updateWhileAnimating: false,
+        updateWhileInteracting: false
+      });
       this.sggLayer.setZIndex(10);
       this.map.addLayer(this.sggLayer);
 
       // 포인터 무브 툴팁
+      // this.map.on('pointermove', (evt)=>{
+      //   if(!this.displayedYear || !this.sggReady){ this.tooltip.show=false; return; }
+      //   const pixel = evt.pixel;
+      //   const feat = this.map.forEachFeatureAtPixel(pixel, f=>f,{ layerFilter:l=>l===this.sggLayer });
+      //   if(!feat){ this.tooltip.show=false; return; }
+      //   const props = feat.getProperties?.()||{};
+      //   const code  = extractSggCodeFromProps(props);
+      //   const name  = this.sggNameMap[code] || extractSggNameFromProps(props) || code;
+      //   const val   = this.yearValueMap[this.displayedYear]?.[code] ?? this.findPrefixMatch(this.displayedYear, code);
+      //   this.tooltip = { show:true, x:evt.originalEvent.offsetX, y:evt.originalEvent.offsetY, code, name, value: val };
+      // });
+      // pointermove 쓰로틀
+      let _pmLast = 0;
       this.map.on('pointermove', (evt)=>{
+        const now = performance.now();
+        if (now - _pmLast < PERF.POINTERMOVE_THROTTLE_MS) return;
+        _pmLast = now;
+
         if(!this.displayedYear || !this.sggReady){ this.tooltip.show=false; return; }
-        const pixel = evt.pixel;
-        const feat = this.map.forEachFeatureAtPixel(pixel, f=>f,{ layerFilter:l=>l===this.sggLayer });
+        const feat = this.map.forEachFeatureAtPixel(evt.pixel, f=>f,{ layerFilter:l=>l===this.sggLayer });
         if(!feat){ this.tooltip.show=false; return; }
         const props = feat.getProperties?.()||{};
         const code  = extractSggCodeFromProps(props);
@@ -252,7 +289,15 @@ window.DataViewComp={
             dataProjection: epsg,
             featureProjection: this.map.getView().getProjection()
           });
-          
+          try{
+            const tol = PERF.SIMPLIFY_TOL_M; // 5179/5186/3857(미터)에서 m 단위
+            for (const f of feats) {
+              const g = f.getGeometry?.();
+              if (!g) continue;
+              const simp = g.simplify(tol);
+              if (simp) f.setGeometry(simp);
+            }
+          }catch(e){ console.warn('simplify failed', e); }
           // 1) 같은 피처 재추가 에러 방지
           this.sggSource.clear();
 
@@ -300,8 +345,10 @@ window.DataViewComp={
     initTable(){
       if(this.table) return;
       this.table = new Tabulator("#grid-view-tab",{
-        layout:"fitDataStretch",
+        layout:"fitDataTable",
         height:"100%",
+        virtualDomHoz: true,   
+        columnDefaults: { minWidth: 120 },
         placeholder:"기간과 인자명을 선택하고 조회하세요.",
         columns:[ {title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true} ],
         data:[]
@@ -401,7 +448,7 @@ window.DataViewComp={
           return row;
         });
         this.table.setData(data);
-
+        this.$nextTick(() => this.table.redraw(true));
         // 8) 맵 캐시
         this.yearValueMap = {};
         for(const y of this.years.map(String)){
@@ -503,7 +550,8 @@ window.DataViewComp={
         const val  = (code != null) ? dict[code] : undefined;
 
         if (val == null) {
-          f.setStyle(noValStyle);
+          // f.setStyle(noValStyle);
+          f.setStyle(new ol.style.Style({}));
           return;
         }
 
@@ -513,7 +561,12 @@ window.DataViewComp={
 
         // 상한/하한 동일할 때(모두 1 등) 단색
         if (max === min) {
-          f.setStyle([ makeFill(1), labelStyle(fmt(val)) ]);
+          // f.setStyle([ makeFill(1), labelStyle(fmt(val)) ]);
+          const styles = [ st ];
+          if (PERF.SHOW_LABELS && this.map.getView().getZoom() >= PERF.LABEL_MIN_ZOOM) {
+            styles.push(labelStyle(fmt(val)));
+          }
+          f.setStyle(styles);
           return;
         }
 
@@ -522,7 +575,12 @@ window.DataViewComp={
         let st = styleCache.get(bin);
         if (!st){ st = makeFill(bin); styleCache.set(bin, st); }
 
-        f.setStyle([ st, labelStyle(fmt(val)) ]);
+        // f.setStyle([ st, labelStyle(fmt(val)) ]);
+        const styles = [ st ];
+        if (PERF.SHOW_LABELS && this.map.getView().getZoom() >= PERF.LABEL_MIN_ZOOM) {
+          styles.push(labelStyle(fmt(val)));
+        }
+        f.setStyle(styles);
       });
 
       // 5) 값 있는 구역으로 뷰 맞추기 + 레이어 갱신

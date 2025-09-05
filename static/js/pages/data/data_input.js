@@ -38,17 +38,26 @@ window.DataInputComp = {
         </div>
         <div class="row g-2 mt-1">
           <div class="col-12 col-md-6">
-            <label class="form-label">헤더 접두어(선택)</label>
-            <input type="text" class="form-control form-control-sm" v-model="colPrefix" placeholder="예: 공_">
+            <label class="form-label">수요처</label>
+            <select class="form-select form-select-sm" v-model="supCd">
+              <option value="">수요처 선택</option>
+              <option value="SUP001">생활</option>
+              <option value="SUP002">공업</option>
+              <option value="SUP003">농업</option>
+            </select>
           </div>
           <div class="col-12 col-md-6 d-grid">
             <button class="btn btn-outline-dark btn-sm mt-md-4" @click="openSggModal">+ 시군구(열) 추가</button>
           </div>
         </div>
         <div class="mt-2">
-          <span class="badge rounded-pill text-bg-primary me-1" v-for="sgg in selectedSggs" :key="sgg.bjcd">
-            {{ (colPrefix || '') + sgg.name }}
-            <i class="fa fa-times ms-1" role="button" @click="removeSgg(sgg.bjcd)"></i>
+          <span
+            class="badge rounded-pill text-bg-primary me-1"
+            v-for="c in selectedCombos"
+            :key="c.sup_cd + '_' + c.bjcd"
+          >
+            {{ prefixForSup(c.sup_cd) + c.name }}
+            <i class="fa fa-times ms-1" role="button" @click="removeCombo(c.sup_cd, c.bjcd)"></i>
           </span>
         </div>
       </div>
@@ -68,8 +77,8 @@ window.DataInputComp = {
             <button class="btn btn-outline-success btn-sm w-100" @click="downloadCSV">CSV 내보내기</button>
           </div>
           <div class="col-12 col-md-4">
-            <button class="btn btn-outline-secondary btn-sm w-100" @click="triggerImport">외부파일 불러오기</button>
-            <input ref="import" type="file" accept=".csv" class="d-none" @change="importCSV">
+             <button class="btn btn-outline-primary btn-sm flex-fill" @click="pickExcel">엑셀(.xlsx) 불러오기</button>
+            <input ref="excel" type="file" accept=".xlsx,.xls" class="d-none" @change="importExcelFromFile">
           </div>
         </div>
       </div>
@@ -83,6 +92,21 @@ window.DataInputComp = {
               <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
+              <div class="mb-2">
+                <label class="form-label me-3">수요처 선택</label>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" type="checkbox" id="sup1" value="SUP001" v-model="modalSup">
+                  <label class="form-check-label" for="sup1">생활</label>
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" type="checkbox" id="sup2" value="SUP002" v-model="modalSup">
+                  <label class="form-check-label" for="sup2">공업</label>
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" type="checkbox" id="sup3" value="SUP003" v-model="modalSup">
+                  <label class="form-check-label" for="sup3">농업</label>
+                </div>
+              </div>
               <div class="input-group mb-2">
                 <span class="input-group-text">검색</span>
                 <input type="text" class="form-control" v-model="sggQuery" placeholder="시군구명 입력">
@@ -97,11 +121,7 @@ window.DataInputComp = {
                       <td><code>{{ s.bjcd }}</code></td>
                       <td>{{ s.name }}</td>
                       <td>
-                        <button class="btn btn-outline-primary btn-sm"
-                                :disabled="selectedSggsMap[s.bjcd]"
-                                @click="addSgg(s)">
-                          {{ selectedSggsMap[s.bjcd] ? '이미 추가됨' : '추가' }}
-                        </button>
+                        <button class="btn btn-outline-primary btn-sm" @click="addSgg(s)">추가</button>
                       </td>
                     </tr>
                     <tr v-if="!filteredSgg.length"><td colspan="3" class="text-center text-muted py-4">검색 결과가 없습니다.</td></tr>
@@ -126,7 +146,10 @@ window.DataInputComp = {
 
       table: null,
       rows: [],
-
+      // 선택된 (수요처×시군구) 콤보: [{ sup_cd:'SUP002', bjcd:'46130', name:'여수시' }, ...]
+      selectedCombos: [],
+      // 모달에서 체크된 수요처들
+      modalSup: [],
       colPrefix: '공_',
       selectedSggs: [],   // [{bjcd,name}]
       sggOptions: [],     // 전체 시군구
@@ -140,8 +163,10 @@ window.DataInputComp = {
       if(!q) return this.sggOptions;
       return this.sggOptions.filter(s => (s.name||'').toUpperCase().includes(q) || (s.bjcd||'').includes(q));
     },
-    selectedSggsMap() {
-      const m={}; this.selectedSggs.forEach(s=>m[s.bjcd]=true); return m;
+    selectedCombosMap() {
+      const m={};
+      (this.selectedCombos||[]).forEach(c => { m[`${c.sup_cd}_${c.bjcd}`] = true; });
+      return m;
     },
   },
   async mounted() {
@@ -173,7 +198,10 @@ window.DataInputComp = {
       this.$nextTick(() => {
         if (this.table) return;
         this.table = new Tabulator("#grid-input-tab", {
-          layout: "fitDataStretch",
+          // layout: "fitDataStretch",
+          layout: "fitDataTable",  
+          columnDefaults: { minWidth: 120 },
+          virtualDomHoz: true,
           height: "100%",
           columns: [
             { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
@@ -199,25 +227,47 @@ window.DataInputComp = {
       this.rows = next;
       this.table?.setData(next);
     },
+    prefixForSup(sup) {
+      return sup==='SUP001' ? '생_' : sup==='SUP002' ? '공_' : sup==='SUP003' ? '농_' : '';
+    },
+
     openSggModal() {
       this.sggQuery = "";
+      // 모달 수요처 기본값(원하면 유지)
+      if (!this.modalSup.length) this.modalSup = ['SUP002'];
       this._modal?.show?.();
     },
+
+    // 시군구 한 행에 대해, 체크된 수요처 모두 추가
     addSgg(s) {
-      if (!this.selectedSggsMap[s.bjcd]) this.selectedSggs.push({ bjcd: s.bjcd, name: s.name });
+      const chosen = Array.isArray(this.modalSup) ? this.modalSup.slice() : [];
+      if (!chosen.length) {
+        ModalManager?.alertModal?.show?.("선택 필요", "수요처를 1개 이상 선택하세요.");
+        return;
+      }
+      let added = 0;
+      for (const sup of chosen) {
+        const key = `${sup}_${s.bjcd}`;
+        if (!this.selectedCombosMap[key]) {
+          this.selectedCombos.push({ sup_cd: sup, bjcd: s.bjcd, name: s.name });
+          added++;
+        }
+      }
+      if (added > 0) this.applySggColumns();
     },
-    removeSgg(bjcd) {
-      this.selectedSggs = this.selectedSggs.filter(s=>s.bjcd!==bjcd);
+    removeCombo(sup_cd, bjcd) {
+      this.selectedCombos = (this.selectedCombos||[]).filter(c => !(c.sup_cd===sup_cd && c.bjcd===bjcd));
       this.applySggColumns();
     },
     applySggColumns() {
       const cols = [
         { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
-        ...this.selectedSggs.map(s => ({
-          title: (this.colPrefix||"") + s.name,
-          field: `SGG_${s.bjcd}`,
+        ...(this.selectedCombos||[]).map(c => ({
+          title: this.prefixForSup(c.sup_cd) + c.name,     // 예: 공_여수시
+          field: `${c.sup_cd}_${c.bjcd}`,                  // 예: SUP002_46130
           editor: "input",
-          headerHozAlign: "center"
+          headerHozAlign: "center",
+          hozAlign: "right"
         }))
       ];
       const current = this.table?.getData() || [];
@@ -225,81 +275,96 @@ window.DataInputComp = {
       this.table?.setData(current);
     },
 
+    deriveCombosFromTable() {
+      // 이미 선택된 콤보가 있으면 그걸 우선 사용
+      if (this.selectedCombos?.length) return this.selectedCombos;
+
+      const bjcdToName = {};
+      (this.sggOptions||[]).forEach(s => bjcdToName[s.bjcd] = s.name);
+
+      const out = [];
+      try {
+        const cols = (this.table?.getColumns()||[]);
+        for (const col of cols) {
+          const f = col.getField?.() || '';
+          const m = /^SUP00[1-3]_(\d+)$/.exec(String(f));
+          if (!m) continue;
+          const bjcd = m[1];
+          const sup_cd = f.slice(0, 6); // "SUP001".."SUP003"
+          out.push({ sup_cd, bjcd, name: bjcdToName[bjcd] || bjcd });
+        }
+      } catch(e) { console.warn(e); }
+      return out;
+    },
+
     async saveRows() {
-        // 1) 필수값 확인
-        if (!this.paramId) {
-            ModalManager.alertModal.show("필수 값", "인자명을 먼저 선택하세요.");
-            return;
-        }
-        const sup_cd = supCdFromPrefix(this.colPrefix);
-        if (!sup_cd) {
-            ModalManager.alertModal.show("필수 값", "헤더 접두어는 '생_' / '공_' / '농_' 중 하나여야 합니다.");
-            return;
-        }
-        if (!this.selectedSggs.length) {
-            ModalManager.alertModal.show("필수 값", "시군구 열을 먼저 추가하세요.");
-            return;
-        }
-        const tableRows = this.table?.getData() || [];
-        if (!tableRows.length) {
-            ModalManager.alertModal.show("필수 값", "기간(연도) 행을 먼저 구성하세요.");
-            return;
-        }
+      // 1) 필수값
+      if (!this.paramId) {
+        ModalManager.alertModal.show("필수 값", "인자명을 먼저 선택하세요.");
+        return;
+      }
 
-        // 2) 업서트 payload 만들기
-        const items = [];
-        for (const r of tableRows) {
-            const period = String(r.Year || '');
-            if (!/^\d{4}$/.test(period)) continue;
+      const tableRows = this.table?.getData() || [];
+      if (!tableRows.length) {
+        ModalManager.alertModal.show("필수 값", "기간(연도) 행을 먼저 구성하세요.");
+        return;
+      }
 
-            for (const s of this.selectedSggs) {
-            const field = `SGG_${s.bjcd}`;
-            const raw = r[field];
-            const val = Number(raw);
-            if (!Number.isFinite(val)) continue; // 숫자만 저장
-            items.push({
-                period,           // 4자리 연도 문자열
-                sgg_cd: s.bjcd,   // 10자리 법정동코드
-                val               // 실수값
-            });
-            }
+      // 선택된 콤보(없으면 테이블에서 유추)
+      const combos = this.deriveCombosFromTable();
+      if (!combos.length) {
+        ModalManager.alertModal.show("필수 값", "시군구 열을 먼저 추가하거나, 엑셀을 불러오세요.");
+        return;
+      }
+
+      // 2) sup_cd별 payload 분할
+      const bySup = { SUP001: [], SUP002: [], SUP003: [] };
+      for (const r of tableRows) {
+        const period = String(r.Year ?? '').trim();
+        if (!/^\d{4}$/.test(period)) continue;
+
+        for (const c of combos) {
+          const field = `${c.sup_cd}_${c.bjcd}`;
+          const val = Number(r[field]);
+          if (!Number.isFinite(val)) continue;
+          bySup[c.sup_cd].push({ period, sgg_cd: c.bjcd, val });
         }
+      }
 
-        if (!items.length) {
-            ModalManager.alertModal.show("안내", "저장할 숫자 값이 없습니다. 그리드에 값을 입력해 주세요.");
-            return;
-        }
+      const counts = Object.values(bySup).reduce((a, arr)=>a+arr.length, 0);
+      if (!counts) {
+        ModalManager.alertModal.show("안내", "저장할 숫자 값이 없습니다. 그리드에 값을 입력해 주세요.");
+        return;
+      }
 
-        // 3) 확인 모달
-        const yrs = tableRows.map(r => r.Year).filter(v => Number.isFinite(v)).length;
-        const sggs = this.selectedSggs.length;
-        const approx = yrs * sggs;  // 이론상 최대 건수(빈칸 제외)
-        ModalManager.confirmModal.show(
-            "데이터 저장",
-            `연도 ${yrs}개 × 시군구 ${sggs}개 ≈ 최대 ${approx}건 중\n` +
-            `실제 저장 대상 ${items.length}건을 저장/수정합니다.\n\n계속하시겠습니까?`,
-            async () => {
-            // onConfirm
-            if (!window.DB?.saveValuesBulk) {
-                ModalManager.dangerModal.show("연결 오류", "window.DB.saveValuesBulk가 없습니다. preload/main 설정을 확인하세요.");
-                return;
-            }
-            try {
-                const res = await window.DB.saveValuesBulk({
+      // 3) 확인 후, 수요처별로 순차 저장 (saveValuesBulk가 sup_cd 단일만 받음)
+      const yrs = tableRows.map(r => r.Year).filter(v => Number.isFinite(v)).length;
+      ModalManager.confirmModal.show(
+        "데이터 저장",
+        `연도 ${yrs}개, 수요처·시군구 조합 ${combos.length}개\n` +
+        `총 ${counts}건을 저장/수정합니다.\n\n계속하시겠습니까?`,
+        async () => {
+          try {
+            let inserted=0, updated=0, total=0;
+            for (const sup_cd of ['SUP001','SUP002','SUP003']) {
+              const items = bySup[sup_cd];
+              if (!items.length) continue;
+              const res = await window.DB.saveValuesBulk({
                 arg_id: Number(this.paramId),
                 sup_cd,
                 items
-                });
-                ModalManager.alertModal.show(
-                "완료",
-                `총 ${res.total}건 처리 (신규 ${res.inserted} / 수정 ${res.updated})`
-                );
-            } catch (e) {
-                ModalManager.dangerModal.show("저장 실패", e?.message || "저장 중 오류가 발생했습니다.");
+              });
+              inserted += (res?.inserted||0);
+              updated  += (res?.updated||0);
+              total    += (res?.total||0);
             }
-            },
-            () => { console.log("데이터 저장 취소"); }
-        );
+            ModalManager.alertModal.show("완료", `총 ${total}건 처리 (신규 ${inserted} / 수정 ${updated})`);
+          } catch(e) {
+            ModalManager.dangerModal.show("저장 실패", e?.message || "저장 중 오류가 발생했습니다.");
+          }
+        },
+        () => {}
+      );
     },
 
     downloadCSV() {
@@ -342,6 +407,130 @@ window.DataInputComp = {
         out.push(row);
       }
       return out;
+    },
+    pickExcel() {
+      // 파일 선택창 띄우기
+      this.$refs.excel?.click?.();
+    },
+
+    async importExcelFromFile(e) {
+      try {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!window.XLSX) {
+          ModalManager?.dangerModal?.show?.("모듈 없음", "xlsx.full.min.js가 로드되지 않았습니다.");
+          return;
+        }
+
+        // 1) 엑셀 파싱 (기존 그대로)
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array' });
+        const sheetName = wb.SheetNames.includes('Rel') ? 'Rel' : wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        const rawRows = XLSX.utils.sheet_to_json(ws, { defval: null });
+        if (!rawRows.length) {
+          ModalManager?.alertModal?.show?.("안내", "데이터가 없습니다.");
+          return;
+        }
+
+        // 2) 헤더/매핑 (기존 로직 유지)
+        const sample = rawRows[0] || {};
+        const headersAll = Object.keys(sample).filter(h => h && h !== 'Year');
+        const tagToSup = { "생": "SUP001", "공": "SUP002", "농": "SUP003" };
+        const allowedTags = new Set(Object.keys(tagToSup));
+        const nameToBjcd = {};
+        (this.sggOptions || []).forEach(s => { nameToBjcd[s.name] = s.bjcd; });
+
+        const colDefs = [
+          { title: "Year", field: "Year", width: 90, headerHozAlign: "center", hozAlign: "center", frozen: true }
+        ];
+        const seenFields = new Set();
+        const headerToField = {}; // 화면 헤더 → 내부 field
+        const missed = [];
+
+        for (const h of headersAll) {
+          if (!h.includes("_")) continue;
+          const [tagRaw, ...rest] = String(h).split("_");
+          const tag = tagRaw.trim();
+          const name = rest.join("_").trim();
+          if (!allowedTags.has(tag)) continue;
+
+          const sup_cd = tagToSup[tag];
+          const bjcd = nameToBjcd[name];
+          if (!bjcd) { missed.push(name); continue; }
+
+          const field = `${sup_cd}_${bjcd}`;
+          if (seenFields.has(field)) continue;
+          seenFields.add(field);
+
+          headerToField[h] = field;
+          colDefs.push({
+            title: h,
+            field: field,
+            headerHozAlign: "center",
+            hozAlign: "right"
+          });
+        }
+
+        if (colDefs.length === 1) {
+          ModalManager?.dangerModal?.show?.("매핑 실패", "생_/공_/농_ 접두어 열을 찾지 못했습니다.");
+          return;
+        }
+
+        // 3) 행 변환 (기존 유지)
+        const rows = [];
+        for (const r of rawRows) {
+          const year = r.Year;
+          if (year == null || String(year).trim() === "") continue;
+          const out = { Year: Number(year) };
+          for (const h of headersAll) {
+            if (!(h in headerToField)) continue;
+            const v = r[h];
+            const num = Number(v);
+            if (Number.isFinite(num)) out[headerToField[h]] = num;
+          }
+          rows.push(out);
+        }
+
+        // 4) 그리드 반영 (기존 유지)
+        if (!this.table) {
+          this.table = new Tabulator("#grid-input-tab", {
+            layout: "fitDataTable",
+            columnDefaults: { minWidth: 120 },
+            virtualDomHoz: true,
+            height: "100%",
+            columns: colDefs,
+            data: rows,
+            placeholder: "데이터가 없습니다."
+          });
+        } else {
+          this.table.setColumns(colDefs);
+          this.table.setData(rows);
+        }
+        
+        // 5) ★ 엑셀 헤더 → (수요처×시군구) 콤보 자동 구성
+        const comboSet = new Set(Object.values(headerToField)); // ["SUP002_46130", ...]
+        const bjcdToName = {};
+        (this.sggOptions || []).forEach(s => { bjcdToName[s.bjcd] = s.name; });
+
+        this.selectedCombos = Array.from(comboSet).map(key => {
+          const [sup_cd, bjcd] = String(key).split('_');
+          return { sup_cd, bjcd, name: bjcdToName[bjcd] || bjcd };
+        });
+
+        // 엑셀에서 잡힌 모든 수요처×시군구를 기준으로 컬럼을 재구성
+        this.applySggColumns();
+
+        if (missed.length) {
+          ModalManager?.alertModal?.show?.("참고", `코드 매핑 실패 시군구(제외됨):\n- ${Array.from(new Set(missed)).join(", ")}`);
+        }
+      } catch (err) {
+        console.error(err);
+        ModalManager?.dangerModal?.show?.("실패", err?.message || "엑셀 불러오기 중 오류가 발생했습니다.");
+      } finally {
+        if (this.$refs.excel) this.$refs.excel.value = '';
+      }
     }
+
   }
 };
