@@ -33,14 +33,9 @@ window.AnalysisPage = {
                   </option>
                 </select>
             </div>
-            <div class="col-md-3">
-              <label class="form-label">대안</label>
-              <select class="form-select form-select-sm" v-model="alt">
-                <option>대안0</option>
-                <option>대안1</option>
-                <option>대안2</option>
-              </select>
-            </div>
+            <div class="col-12 col-md-6 d-grid">
+            <button class="btn btn-outline-dark btn-sm mt-md-4" @click="openSggModal">+ 시군구(열) 추가</button>
+          </div>
           </div>
 
           <!-- 표준화 및 수식 선택 -->
@@ -146,8 +141,14 @@ window.AnalysisPage = {
           </div>
         </div>
       </div>
+       <!-- 시군구 선택 모달 -->
+      <sgg-picker-modal ref="sggPicker" @apply="onSggApply"></sgg-picker-modal>
     </div>
   `,
+  components: {
+    'sgg-picker-modal': window.CommonComponents.SggPickerModal
+  },
+
   data() {
     return {
       region: '',
@@ -191,6 +192,18 @@ window.AnalysisPage = {
         stdMethod: this.stdMethod || '',   // 필요 시 백엔드 사용
         selectedArgs: this.getSelectedArgs(), 
       };
+    },
+    openSggModal() {
+      const defaultSup = this.supCd ? [this.supCd] : ['SUP002'];
+      this.$refs.sggPicker.open({
+        preselected: this.selectedCombos, // 현재 선택 유지
+        defaultSups: defaultSup
+      });
+    },
+
+    onSggApply(combos) {
+      this.selectedCombos = combos || [];
+      this.applySggColumns(); // 선택 결과대로 그리드 열 재구성 (기존 메서드 그대로 활용)
     },
     async initRawDataGrid() {
       console.log("✅ initRawDataGrid 진입");
