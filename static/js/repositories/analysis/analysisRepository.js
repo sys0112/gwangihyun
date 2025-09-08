@@ -3,6 +3,18 @@ const { logQuery, logError } = require('../utils/logger');
 
 
 module.exports = (db, ipcMain) => {
+    //   ensureSchema(db);
+    
+    // 목록
+    ipcMain.handle('result:raw-data', async () => {
+      return new Promise((resolve, reject) => {
+        db.all('SELECT * FROM analysis_value', (err, rows) => {
+          if (err) reject(err);
+          else resolve(rows);
+        });
+      });
+    });
+
     ipcMain.handle('result:getArgs', async () => {
       return new Promise((resolve, reject) => {
         db.all('SELECT arg_id, arg_nm FROM analysis_arg ORDER BY arg_id', (err, rows) => {
@@ -21,7 +33,8 @@ module.exports = (db, ipcMain) => {
         stdMethod,     // 'Z-score' | 'Rescaling'
         paramMethod = [],  // ['01','03', ...]  ← 체크된 것만
         weights = {},
-        weightMode
+        weightMode,
+        gridRows =[]
       } = results || {};
   
       if (!demand || !startYear || !endYear || !sgg || !stdMethod || !weightMode || !paramMethod.length) {
@@ -79,64 +92,47 @@ module.exports = (db, ipcMain) => {
         console.log({
           demand, sgg, startYear, endYear, selectedParams
         });
-        const statRows = await allAsync(db, `
-           SELECT 
-              *
-            FROM analysis_value a
-            JOIN (
-              SELECT 
-                arg_id,
-                AVG(val) AS avg_value,
-                CASE 
-                  WHEN COUNT(*) > 1 THEN sqrt(AVG(val * val) - AVG(val) * AVG(val))
-                  ELSE 0
-                END AS stdev_value,
-                MAX(val) AS max_value,
-                MIN(val) AS min_value
-              FROM analysis_value
-              WHERE sup_cd = ?
-                AND sgg_cd = ?
-                AND period BETWEEN ? AND ?
-                AND arg_id IN (${placeholders})
-              GROUP BY arg_id
-            ) stats
-            ON a.arg_id = stats.arg_id
-            WHERE a.sup_cd = ?
-              AND a.sgg_cd = ?
-              AND a.period BETWEEN ? AND ?
-              AND a.arg_id IN (${placeholders})
-        `, [
-          // 서브쿼리 파라미터
-          demand, sgg, startYear, endYear, ...selectedParams,
-          // 바깥 WHERE절 파라미터
-          demand, sgg, startYear, endYear, ...selectedParams
-        ]);
-          
-        console.log(statRows, "ㅋㅋㅋㅋnezz");
+        const statRows = gridRows;
 
-        const statMap = {};
-        statRows.forEach(r => {
-          statMap[String(r.arg_id)] = {
-            avg:  Number(r.avg_value || 0),
-            stdev:Number(r.stdev_value || 0),
-            max:  Number(r.max_value || 0),
-            min:  Number(r.min_value || 0),
+        console.log(statRows, "1step");
+
+        const grouped = {}; // arg_id → 누적값들
+        for (const r of statRows) {
+          const id = String(r.arg_id);
+          const v  = Number(r.val);
+          if (!Number.isFinite(v)) continue;
+        
+          if (!grouped[id]) grouped[id] = { n:0, sum:0, sumsq:0, max:-Infinity, min:Infinity };
+          const g = grouped[id];
+          g.n += 1;
+          g.sum += v;
+          g.sumsq += v * v;
+          if (v > g.max) g.max = v;
+          if (v < g.min) g.min = v;
+        }
+        
+        // 🔢 SQL과 동일(모집단) 표준편차: sqrt(E[x^2] - E[x]^2)
+        const statMap = {};  // { "1": {avg, stdev, max, min, count}, ... }
+        for (const [id, g] of Object.entries(grouped)) {
+          const avg   = g.sum / g.n;
+          const varP  = g.sumsq / g.n - avg * avg;
+          const stdev = g.n > 1 ? Math.sqrt(Math.max(0, varP)) : 0;
+        
+          statMap[id] = {
+            avg:   +avg.toFixed(4),
+            stdev: +stdev.toFixed(4),
+            max:   g.max,
+            min:   g.min,
+            count: g.n,
           };
-        });
-        console.log(statMap, "ㅋㅋㅋㅋnezz2");
+        }
+        
+        console.log(statMap,"2step"); 
 
   
         // 2) 대상 raw 행 조회
-        const rawRows = await allAsync(db, `
-          SELECT period, sup_cd, sgg_cd, arg_id, val
-          FROM analysis_value
-          WHERE sup_cd = ?
-            AND sgg_cd = ?
-            AND period BETWEEN ? AND ?
-            AND arg_id IN (${placeholders})
-          ORDER BY period, sgg_cd, arg_id
-        `, [demand, sgg, startYear, endYear, ...selectedParams]);
-        console.log(rawRows, "aaz");
+        const rawRows = gridRows;
+        console.log(rawRows, "3step");
 
         // 3) (period, supplier_code, alt_code, sgg_code) 키로 피벗
         const pivot = new Map(); // key -> rowObj
@@ -204,85 +200,55 @@ module.exports = (db, ipcMain) => {
                 
         console.log('arg_id 별 결과:', perArg);
 
-        // 4) 기존 겹치는 키 삭제 후 insert (간단 수행)
-          console.log("mm");
-          // 1) 실행 헤더 1건 생성 (period는 대표 연도 하나를 사용: 가장 이른 연도)
-          const baseKeys = [...perArg.keys()]; // '2023|SUP001|4182000000' 같은 값들
-          if (baseKeys.length === 0) throw new Error('저장할 결과가 없습니다.');
+        function pad2(n){ return String(n).padStart(2,'0'); }
+        function toLocalTS(d=new Date()){
+          const y=d.getFullYear(), m=pad2(d.getMonth()+1), D=pad2(d.getDate());
+          const h=pad2(d.getHours()), M=pad2(d.getMinutes()), s=pad2(d.getSeconds());
+          return `${y}-${m}-${D} ${h}:${M}:${s}`;
+        }
+        const argDt = toLocalTS();
 
-          // baseKey에서 period만 추출해서 정렬
-          const periods = baseKeys.map(k => k.split('|')[0]).map(Number).sort((a,b)=>a-b);
-          console.log("mmpp", periods);
-          const runPeriod = String(periods[0]); // 대표 period (가장 이른 연도)
+        // pivot: Map('period|SUP|SGG|arg_id' -> { period, sup_cd, sgg_cd, transform, norm_val })
+        const runIdByKey = new Map(); // 'period|SUP|SGG|arg_id' -> run_id
+        const row = await getAsync(db, `SELECT COALESCE(MAX(alt_idx) + 1, 0) AS next_idx FROM result_alt`);
+        const alt_idx = row?.next_idx ?? 0;  // ✅ 이번 실행 고정 alt_idx
+        for (const [k, rec] of pivot) {
+          // k 예: '2023|SUP001|4182000000|1'
+          const [p, sup, sggCode, argStr] = k.split('|');
+          const period = String(p).padStart(4, '0');
+          const arg_id = Number(argStr);
+          const norm = Number(rec.norm_val ?? 0);
+          const w = Number(weights[arg_id] ?? 0);
 
-          // 공통 코드/지역은 첫 baseKey에서 추출
-          const [p0, sup0, sgg0] = baseKeys[0].split('|'); // ex) '2023','SUP001','4182000000'
-
-          console.log("mm2");
-          for (const runPeriod of periods) {
+          // 1) result_run: arg_id 포함해서 행 생성
           const runRes = await runAsync(db, `
-            INSERT INTO result_run (period, sup_cd, sgg_cd, transform, weight_scheme)
-            VALUES (?, ?, ?, ?, ?)
-          `, [runPeriod, sup0, sgg0, stdMethod, weightMode]);
-          }
-          console.log(runRes,"mm3");
+            INSERT INTO result_run (period, sup_cd, sgg_cd, transform, weight_scheme, wt_method, arg_dt)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+          `, [period, sup, sggCode, stdMethod, weightMode, null, argDt]);
+
           const run_id = runRes.lastID;
+          runIdByKey.set(k, run_id);
 
-          // 2) 실행별 인자 가중치 스냅샷 저장
-          // for (const [argIdStr, w] of Object.entries(weights || {})) {
-          //   const arg_id = Number(argIdStr);
-          //   await runAsync(db, `
-          //     INSERT INTO result_weight (run_id, arg_id, weight)
-          //     VALUES (?, ?, ?)
-          //   `, [run_id, arg_id, Number(w)]);
-          // }
+          // 2) result_weight: run_id/arg_id에 대해 weight = baseKey의 sum_weighted
+          //    baseKey = 'period|SUP|SGG'
+          const baseKey = `${p}|${sup}|${sggCode}`;
+          const sumWeighted = Number(perArg.get(baseKey)?.sum_weighted ?? 0);
 
-          // 3) 대안 저장: baseKey별로 alt_idx 0,1,2… 증가
-          //    alt_label 에는 구분이 가장 명확한 period를 넣어줌
-          baseKeys.sort((a,b) => {
-            const [pa, , ,] = a.split('|');
-            const [pb, , ,] = b.split('|');
-            return Number(pa) - Number(pb);
-          });
+          await runAsync(db, `
+            INSERT INTO result_weight (run_id, arg_id, weight)
+            VALUES (?, ?, ?)
+          `, [run_id, arg_id, sumWeighted]);
 
-          const altIndexByBaseKey = new Map();
-          let altIdx = 0;
-          for (const bk of baseKeys) {
-            const [period] = bk.split('|');
-            // alt_score는 perArg의 sum_weighted를 총점으로 예시 집계 (필요시 다른 규칙 적용)
-            const altScore = Number(perArg.get(bk)?.sum_weighted ?? 0);
+          await runAsync(db, `
+            INSERT INTO result_alt (run_id, alt_idx, alt_label, alt_score)
+            VALUES (?, ?, ?, ?)
+          `, [run_id, alt_idx, argDt, sumWeighted]);
 
-            await runAsync(db, `
-              INSERT INTO result_alt (run_id, alt_idx, alt_label, alt_score)
-              VALUES (?, ?, ?, ?)
-            `, [run_id, altIdx, period, altScore]);
-
-            altIndexByBaseKey.set(bk, altIdx);
-            altIdx += 1;
-          }
-
-          // 4) 상세값 저장: pivot을 (run_id, alt_idx, arg_id) 단위로 풀어서 저장
-          for (const [k, rec] of pivot) {
-            // k: '2023|SUP001|4182000000|1'
-            const parts = k.split('|');
-            const baseKey = parts.slice(0, 3).join('|'); // '2023|SUP001|4182000000'
-            const arg_id = Number(parts[3]);
-
-            const norm = Number(rec.norm_val ?? 0);
-            const wPct = Number(weights[arg_id] ?? 0);
-            const wRatio = wPct / 100;
-            const wt_val = norm * wRatio;
-
-            const alt_idx = altIndexByBaseKey.get(baseKey);
-            if (alt_idx == null) {
-              throw new Error(`alt_idx 매핑 누락: ${baseKey}`);
-            }
-
-            await runAsync(db, `
-              INSERT INTO result_detail (run_id, alt_idx, arg_id, norm_val, pct_val, wt_val)
-              VALUES (?, ?, ?, ?, ?, ?)
-            `, [run_id, alt_idx, arg_id, norm, wPct, wt_val]);
-          }
+          await runAsync(db, `
+            INSERT INTO result_detail (run_id, alt_idx, arg_id, norm_val, pct_val, wt_val)
+            VALUES (?, ?, ?, ?, ?, ?)
+          `, [run_id, alt_idx, arg_id, norm, w, sumWeighted]);
+        }
 
           await runAsync(db, 'COMMIT');
 
@@ -306,6 +272,11 @@ module.exports = (db, ipcMain) => {
 function runAsync(db, sql, params = []) {
   return new Promise((resolve, reject) => {
     db.run(sql, params, function(err){ err ? reject(err) : resolve(this); });
+  });
+}
+function getAsync(db, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.get(sql, params, (err, row) => err ? reject(err) : resolve(row));
   });
 }
 function allAsync(db, sql, params = []) {
