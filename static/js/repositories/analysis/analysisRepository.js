@@ -1,17 +1,6 @@
 // repositories/basinDetailRepository.js
 const { logQuery, logError } = require('../utils/logger');
 
-const PARAM_COL_MAP = {
-  '01': 'arg_rel',
-  '02': 'arg_trel',
-  '03': 'arg_res',
-  '04': 'arg_vul',
-  '05': 'arg_mvul',
-  '06': 'arg_eco',
-  '07': 'arg_ene_use',
-  '08': 'arg_t_n',
-  '09': 'arg_fai',
-};
 
 module.exports = (db, ipcMain) => {
     ipcMain.handle('result:getArgs', async () => {
@@ -31,10 +20,11 @@ module.exports = (db, ipcMain) => {
         sgg,           // = sgg_code
         stdMethod,     // 'Z-score' | 'Rescaling'
         paramMethod = [],  // ['01','03', ...]  ← 체크된 것만
-        weights = {}
+        weights = {},
+        weightMode
       } = results || {};
   
-      if (!demand || !startYear || !endYear || !sgg || !stdMethod || !paramMethod.length) {
+      if (!demand || !startYear || !endYear || !sgg || !stdMethod || !weightMode || !paramMethod.length) {
         throw new Error('필수 조회 조건이 누락되었습니다.');
       }
   
@@ -215,40 +205,95 @@ module.exports = (db, ipcMain) => {
         console.log('arg_id 별 결과:', perArg);
 
         // 4) 기존 겹치는 키 삭제 후 insert (간단 수행)
-        const rowsToInsert = [...pivot.values()];
-        for (const r of rowsToInsert) {
-          // await runAsync(db, `
-          //   DELETE FROM result
-          //   WHERE period = ? AND sup_cd = ? AND sgg_cd = ? AND wt_dt= ? 
-          // `, [r.period, r.supplier_code, r.sgg_code, r.std1_dtype]);
-  
-          // INSERT 컬럼/값 동적 구성
-          const baseCols = ['period','sup_cd','sgg_cd','wt_dt'];
-          const valueCols = Object.keys(PARAM_COL_MAP).map(p => PARAM_COL_MAP[p]);
-          const allCols = [...baseCols, ...valueCols];
-  
-          const placeholdersAll = allCols.map(() => '?').join(',');
-          const values = allCols.map(c => (c in r ? r[c] : null));
+          console.log("mm");
+          // 1) 실행 헤더 1건 생성 (period는 대표 연도 하나를 사용: 가장 이른 연도)
+          const baseKeys = [...perArg.keys()]; // '2023|SUP001|4182000000' 같은 값들
+          if (baseKeys.length === 0) throw new Error('저장할 결과가 없습니다.');
 
-          console.log("인서트문ㅋ", placeholdersAll, values);
-  
-          await runAsync(db, `
-            INSERT INTO result (${allCols.join(',')})
-            VALUES (${placeholdersAll})
-          `, values);
-            
-          const rawRows = await allAsync(db, `
-            SELECT *
-            FROM result
-            WHERE sup_cd = ?
-              AND sgg_cd = ?
-              AND period BETWEEN ? AND ?
-              AND wt_dt = ?
-          `, [demand, sgg, startYear, endYear, stdMethod]);
-        }
-  
-        await runAsync(db, 'COMMIT');
-        return { ok:true, inserted: rowsToInsert.length, params: selectedParams };
+          // baseKey에서 period만 추출해서 정렬
+          const periods = baseKeys.map(k => k.split('|')[0]).map(Number).sort((a,b)=>a-b);
+          console.log("mmpp", periods);
+          const runPeriod = String(periods[0]); // 대표 period (가장 이른 연도)
+
+          // 공통 코드/지역은 첫 baseKey에서 추출
+          const [p0, sup0, sgg0] = baseKeys[0].split('|'); // ex) '2023','SUP001','4182000000'
+
+          console.log("mm2");
+          for (const runPeriod of periods) {
+          const runRes = await runAsync(db, `
+            INSERT INTO result_run (period, sup_cd, sgg_cd, transform, weight_scheme)
+            VALUES (?, ?, ?, ?, ?)
+          `, [runPeriod, sup0, sgg0, stdMethod, weightMode]);
+          }
+          console.log(runRes,"mm3");
+          const run_id = runRes.lastID;
+
+          // 2) 실행별 인자 가중치 스냅샷 저장
+          // for (const [argIdStr, w] of Object.entries(weights || {})) {
+          //   const arg_id = Number(argIdStr);
+          //   await runAsync(db, `
+          //     INSERT INTO result_weight (run_id, arg_id, weight)
+          //     VALUES (?, ?, ?)
+          //   `, [run_id, arg_id, Number(w)]);
+          // }
+
+          // 3) 대안 저장: baseKey별로 alt_idx 0,1,2… 증가
+          //    alt_label 에는 구분이 가장 명확한 period를 넣어줌
+          baseKeys.sort((a,b) => {
+            const [pa, , ,] = a.split('|');
+            const [pb, , ,] = b.split('|');
+            return Number(pa) - Number(pb);
+          });
+
+          const altIndexByBaseKey = new Map();
+          let altIdx = 0;
+          for (const bk of baseKeys) {
+            const [period] = bk.split('|');
+            // alt_score는 perArg의 sum_weighted를 총점으로 예시 집계 (필요시 다른 규칙 적용)
+            const altScore = Number(perArg.get(bk)?.sum_weighted ?? 0);
+
+            await runAsync(db, `
+              INSERT INTO result_alt (run_id, alt_idx, alt_label, alt_score)
+              VALUES (?, ?, ?, ?)
+            `, [run_id, altIdx, period, altScore]);
+
+            altIndexByBaseKey.set(bk, altIdx);
+            altIdx += 1;
+          }
+
+          // 4) 상세값 저장: pivot을 (run_id, alt_idx, arg_id) 단위로 풀어서 저장
+          for (const [k, rec] of pivot) {
+            // k: '2023|SUP001|4182000000|1'
+            const parts = k.split('|');
+            const baseKey = parts.slice(0, 3).join('|'); // '2023|SUP001|4182000000'
+            const arg_id = Number(parts[3]);
+
+            const norm = Number(rec.norm_val ?? 0);
+            const wPct = Number(weights[arg_id] ?? 0);
+            const wRatio = wPct / 100;
+            const wt_val = norm * wRatio;
+
+            const alt_idx = altIndexByBaseKey.get(baseKey);
+            if (alt_idx == null) {
+              throw new Error(`alt_idx 매핑 누락: ${baseKey}`);
+            }
+
+            await runAsync(db, `
+              INSERT INTO result_detail (run_id, alt_idx, arg_id, norm_val, pct_val, wt_val)
+              VALUES (?, ?, ?, ?, ?, ?)
+            `, [run_id, alt_idx, arg_id, norm, wPct, wt_val]);
+          }
+
+          await runAsync(db, 'COMMIT');
+
+          // 선택적으로, 결과 요약 리턴
+          return {
+            ok: true,
+            run_id,
+            run_period: runPeriod,
+            alt_count: altIdx,
+            detail_rows: pivot.size
+          };
   
       } catch (e) {
         await runAsync(db, 'ROLLBACK');

@@ -276,6 +276,7 @@ window.AnalysisPage = {
         }
       );
       // ModalManager.dangerModal.show("⚠ 위험", "이 작업은 되돌릴 수 없습니다!");
+      const weightMode = document.querySelector('input[name=weightMode]:checked')?.value || 'equal'; // 'equal' | 'custom'
       // 1) 화면의 검색 조건 수집
       const results = {
         demand: document.querySelector('#demandSelect')?.value || null, // = supplier_code
@@ -283,6 +284,7 @@ window.AnalysisPage = {
         endYear: Number(document.querySelector('#endYear')?.value || 0),
         sgg: document.querySelector('#sggSelect')?.value || null,       // = sgg_code
         stdMethod: document.querySelector('input[name="stdMethod"]:checked')?.value || null, // 'Z-score' | 'Rescaling'
+        weightMode,
     
         // 여러 param 동시 선택(체크박스)
         paramMethod: [...document.querySelectorAll('input[name="paramMethod"]:checked')].map(el => el.value),
@@ -294,7 +296,7 @@ window.AnalysisPage = {
       
 
       // 2) 가중치 방식
-      const weightMode = document.querySelector('input[name=weightMode]:checked')?.value || 'equal'; // 'equal' | 'custom'
+      //const weightMode = document.querySelector('input[name=weightMode]:checked')?.value || 'equal'; // 'equal' | 'custom'
     
       // 체크된 항목만 수집 (rel, time_Rel, res, Vul, maxVul, economics, energy_Use)
       console.log(this.factors,"ㅌㅌㅌ");
