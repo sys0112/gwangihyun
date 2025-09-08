@@ -13,6 +13,10 @@ contextBridge.exposeInMainWorld('DB', {
     argInUse:     (payload) => ipcRenderer.invoke('data:argInUse', payload),
     saveValuesBulk: (payload) => ipcRenderer.invoke('data:saveValuesBulk', payload),
     getValues:    (opts)    => ipcRenderer.invoke('data:getValues', opts),
+    getResultAltList: (opts) => ipcRenderer.invoke('result:getAltList', opts),
+    getPivotResults:  (opts) => ipcRenderer.invoke('result:getPivotRows', opts),
+    getRunMeta:       (opts) => ipcRenderer.invoke('result:getRunMeta', opts),
+    getRunWeights:    (opts) => ipcRenderer.invoke('result:getRunWeights', opts),
 });
 
 contextBridge.exposeInMainWorld('ShapefileAPI', {
