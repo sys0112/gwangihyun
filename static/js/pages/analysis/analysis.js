@@ -10,7 +10,7 @@ window.AnalysisPage = {
           <div class="row mb-2">
             <div class="col-md-3">
               <label class="form-label">수요처</label>
-              <select class="form-select form-select-sm" id="demandSelect" v-model="demand">
+              <select class="form-select form-select-sm" id="demandSelect" v-model="demand" @change="onConditionChange"> 
                 <option value="SUP001">생활</option>
                 <option value="SUP002">공업</option>
                 <option value="SUP003">농업</option>
@@ -19,14 +19,14 @@ window.AnalysisPage = {
             <div class="col-md-3">
               <label class="form-label">분석기간</label>
               <div class="d-flex align-items-center">
-                <input type="number" class="form-control form-control-sm text-center me-1" id="startYear" v-model.number="startYear" placeholder="시작년도" min="2000" max="2100" />
+                <input type="number" class="form-control form-control-sm text-center me-1" id="startYear" v-model.number="startYear" placeholder="시작년도" min="2000" max="2100" @change="onConditionChange" />
                 <span class="mx-1">~</span>
-                <input type="number" class="form-control form-control-sm text-center ms-1" id="endYear" v-model.number="endYear" placeholder="종료년도" min="2000" max="2100" />
+                <input type="number" class="form-control form-control-sm text-center ms-1" id="endYear" v-model.number="endYear" placeholder="종료년도" min="2000" max="2100" @change="onConditionChange"/>
               </div>
             </div>
             <div class="col-md-3">
               <label class="form-label">시군구</label>
-                <select class="form-select form-select-sm" id="sggSelect" v-model="region">
+                <select class="form-select form-select-sm" id="sggSelect" v-model="region" @change="onConditionChange">
                   <option value="">시군구 선택</option>
                   <option v-for="(s, i) in sggOptions" :key="s.bjcd || i" :value="s.bjcd">
                     {{ s.name }}
@@ -68,6 +68,8 @@ window.AnalysisPage = {
                 <!-- 여기에 JS가 동적으로 항목 삽입 -->
               </div>
             </div>
+            <div class="col-md-3">
+
 
 
             <div class="col-md-3">
@@ -166,28 +168,89 @@ window.AnalysisPage = {
     }, 300);  // 100~300ms 정도로 시작
   },
   methods: {
+    getSelectedArgs() {
+      // 체크된 인자 코드 배열 (숫자 배열)
+      return Array.from(
+        document.querySelectorAll('#argContainer input[type=checkbox][name=paramMethod]:checked')
+      ).map(el => Number(el.value))
+       .filter(v => !Number.isNaN(v));
+    },
+
+    onConditionChange() {
+      // 디바운스 사용 중이면 this.refreshRawDataGrid(), 아니면 바로:
+      this.initRawDataGrid();
+    },
+
+    buildRawFilter() {
+      return {
+        demand: this.demand || '',
+        startYear: Number(this.startYear) || null,
+        endYear: Number(this.endYear) || null,
+        region: this.region || '',
+        alt: this.alt || '',
+        stdMethod: this.stdMethod || '',   // 필요 시 백엔드 사용
+        selectedArgs: this.getSelectedArgs(), 
+      };
+    },
     async initRawDataGrid() {
-        console.log("✅ initRawDataGrid 진입");
-        const data = await window.DB.getRawData();
-        console.log("📊 데이터 확인", data);
-        const self = this;
-        if (this.table) {
-            this.table.destroy();
-            this.table = null;
-            document.querySelector('#grid-rawdata').innerHTML = '';
-        }
+      console.log("✅ initRawDataGrid 진입");
+      const filters = this.buildRawFilter();
+      console.log(filters.selectedArgs, "체크박스값");
+      const all = await window.DB.getRawData();
+      const data = (all || []).filter(row => {
+        const y = parseInt(row.period, 10);
+        if (filters.startYear && !Number.isNaN(y) && y < filters.startYear) return false;
+        if (filters.endYear   && !Number.isNaN(y) && y > filters.endYear)   return false;
+        if (filters.demand && row.sup_cd !== filters.demand) return false;
+        if (filters.region && row.sgg_cd !== filters.region) return false;
+        if (filters.selectedArgs?.length && !filters.selectedArgs.includes(Number(row.arg_id))) return false;
+        return true;
+      });
+    
+      console.log("📊 필터링 후 건수:", data.length);
+    
+      if (!this.table) {
         this.table = new Tabulator("#grid-rawdata", {
-            data,
-            layout: "fitColumns",
-            //selectable: 1,
-            columns: [
-              { title: "코드", field: "code", editor: "input", width: 80 },
-              { title: "인자명", field: "name", editor: "input" },
-              { title: "단위", field: "unit", editor: "input", width: 80 },
-              { title: "설명", field: "description", editor: "input" }
-            ]
+          data,
+          layout: "fitColumns",
+          columns: [
+            { title: "년도",   field: "period", editor: "input", width: 80 },
+            { title: "수요처", field: "sup_cd", editor: "input" },
+            { title: "인자",   field: "arg_id", editor: "input", width: 80 },
+            { title: "시군구", field: "sgg_cd", editor: "input" },
+            { title: "값",     field: "val",    editor: "input" }
+          ]
         });
         console.log("📦 Tabulator Mounted for RawData");
+      } else {
+        await this.table.setData(data);      // ✅ 핵심: setData 사용
+        this.table.redraw(true);             // ✅ 필요시 강제 리렌더
+        console.log("🔄 setData 완료");
+      }
+    },
+    _getGridActiveRows() {
+      if (!this.table) return [];
+      try {
+        // Tabulator v5: getRows("active") → RowComponent[] → getData()
+        const raw = this.table.getRows
+          ? this.table.getRows("active").map(r => r.getData())
+          : (this.table.getData ? this.table.getData() : []);
+  
+        // 숫자 필드는 숫자로 변환해서 백엔드가 쓰기 편하게
+        return raw.map(r => ({
+          period: Number(r.period) || r.period,   // 연도는 숫자로(문자면 원본 유지)
+          sup_cd: r.sup_cd,
+          arg_id: Number(r.arg_id),              // 인자는 숫자로
+          sgg_cd: r.sgg_cd,
+          val: Number(r.val),                    // 값은 숫자로
+        })).filter(r =>
+          Number.isFinite(r.arg_id) &&
+          (typeof r.val === 'number' && !Number.isNaN(r.val))
+        );
+      } catch (e) {
+        console.warn('⚠ _getGridActiveRows 실패:', e);
+        return [];
+      }
     },
     async initCategoryGrid() {
         const data = await window.DB.getCategoryData();
@@ -241,6 +304,9 @@ window.AnalysisPage = {
 
       }
       console.log(this.factors,"ㅇㅇㅇ");
+
+      container.addEventListener('change', () => this.initRawDataGrid());
+      container.addEventListener('input', () => this.initRawDataGrid());
     },
     async runAnalysis() {
       const ts = new Date().toLocaleString('ko-KR', { hour12: false, timeZone: 'Asia/Seoul' });
@@ -291,7 +357,9 @@ window.AnalysisPage = {
         
         // (선택) 사용자정의 가중치 등 필요시 같이 전달
       };
-    
+
+      results.gridRows = this._getGridActiveRows();
+      
       console.log('📦 runResult results:', JSON.stringify(results, null, 2));
       
 

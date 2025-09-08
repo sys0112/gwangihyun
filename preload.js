@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('DB', {
     getSggList: () => ipcRenderer.invoke('common:getSggList'),
     getZscore: () => ipcRenderer.invoke('result:save-zscore'),
+    getRawData: () => ipcRenderer.invoke('result:raw-data'),
     getArgsData: () => ipcRenderer.invoke('result:getArgs'),
     runResult: (results) => ipcRenderer.invoke('result:run', results),
     getArgs:      (opts)    => ipcRenderer.invoke('data:getArgs', opts),
