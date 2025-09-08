@@ -84,59 +84,12 @@ window.DataInputComp = {
       </div>
 
       <!-- 시군구 선택 모달 -->
-      <div class="modal fade" id="sggModalInput" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-scrollable modal-lg">
-          <div class="modal-content">
-            <div class="modal-header">
-              <h5 class="modal-title">시군구 선택</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-              <div class="mb-2">
-                <label class="form-label me-3">수요처 선택</label>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" type="checkbox" id="sup1" value="SUP001" v-model="modalSup">
-                  <label class="form-check-label" for="sup1">생활</label>
-                </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" type="checkbox" id="sup2" value="SUP002" v-model="modalSup">
-                  <label class="form-check-label" for="sup2">공업</label>
-                </div>
-                <div class="form-check form-check-inline">
-                  <input class="form-check-input" type="checkbox" id="sup3" value="SUP003" v-model="modalSup">
-                  <label class="form-check-label" for="sup3">농업</label>
-                </div>
-              </div>
-              <div class="input-group mb-2">
-                <span class="input-group-text">검색</span>
-                <input type="text" class="form-control" v-model="sggQuery" placeholder="시군구명 입력">
-              </div>
-              <div class="table-responsive" style="max-height:50vh;">
-                <table class="table table-sm align-middle">
-                  <thead>
-                    <tr><th style="width:140px;">코드</th><th>이름</th><th style="width:120px;">추가</th></tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="s in filteredSgg" :key="s.bjcd">
-                      <td><code>{{ s.bjcd }}</code></td>
-                      <td>{{ s.name }}</td>
-                      <td>
-                        <button class="btn btn-outline-primary btn-sm" @click="addSgg(s)">추가</button>
-                      </td>
-                    </tr>
-                    <tr v-if="!filteredSgg.length"><td colspan="3" class="text-center text-muted py-4">검색 결과가 없습니다.</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div class="modal-footer">
-              <button class="btn btn-primary" data-bs-dismiss="modal" @click="applySggColumns">선택 완료</button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <sgg-picker-modal ref="sggPicker" @apply="onSggApply"></sgg-picker-modal>
     </div>
   `,
+  components: {
+    'sgg-picker-modal': window.CommonComponents.SggPickerModal
+  },
   data() {
     return {
       fromYear: 2011,
@@ -232,10 +185,16 @@ window.DataInputComp = {
     },
 
     openSggModal() {
-      this.sggQuery = "";
-      // 모달 수요처 기본값(원하면 유지)
-      if (!this.modalSup.length) this.modalSup = ['SUP002'];
-      this._modal?.show?.();
+      const defaultSup = this.supCd ? [this.supCd] : ['SUP002'];
+      this.$refs.sggPicker.open({
+        preselected: this.selectedCombos, // 현재 선택 유지
+        defaultSups: defaultSup
+      });
+    },
+
+    onSggApply(combos) {
+      this.selectedCombos = combos || [];
+      this.applySggColumns(); // 선택 결과대로 그리드 열 재구성 (기존 메서드 그대로 활용)
     },
 
     // 시군구 한 행에 대해, 체크된 수요처 모두 추가
