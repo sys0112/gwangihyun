@@ -1,13 +1,14 @@
 window.AnalysisPage = {
   template: `
-    <div class="d-flex" style="min-height: 600px;">
+   <div class="d-flex" style="min-height: 600px;">
 
       <!-- ✅ 좌측: 분석 조건 설정 -->
       <div class="flex-grow-1 pe-3">
         <div class="border p-3 bg-light rounded mb-3">
 
-          <!-- 조건 입력 -->
-          <div class="row mb-2">
+          <!-- 조건 입력: 3-3-3-3 -->
+          <div class="row align-items-start g-2 mb-2">
+            <!-- 1) 수요처 -->
             <div class="col-md-3">
               <label class="form-label">수요처</label>
               <select class="form-select form-select-sm" id="demandSelect" v-model="demand" @change="onConditionChange"> 
@@ -16,6 +17,8 @@ window.AnalysisPage = {
                 <option value="SUP003">농업</option>
               </select>
             </div>
+
+            <!-- 2) 분석기간 -->
             <div class="col-md-3">
               <label class="form-label">분석기간</label>
               <div class="d-flex align-items-center">
@@ -24,74 +27,45 @@ window.AnalysisPage = {
                 <input type="number" class="form-control form-control-sm text-center ms-1" id="endYear" v-model.number="endYear" placeholder="종료년도" min="2000" max="2100" @change="onConditionChange"/>
               </div>
             </div>
-            <div class="col-md-3">
-              <label class="form-label">시군구</label>
-                <select class="form-select form-select-sm" id="sggSelect" v-model="region" @change="onConditionChange">
-                  <option value="">시군구 선택</option>
-                  <option v-for="(s, i) in sggOptions" :key="s.bjcd || i" :value="s.bjcd">
-                    {{ s.name }}
-                  </option>
-                </select>
+
+            <!-- 3) 시군구(열) 추가 버튼 -->
+            <div class="col-md-3 d-grid">
+              <label class="form-label invisible">시군구(열) 추가</label>
+              <button class="btn btn-outline-dark btn-sm" @click="openSggModal">+ 시군구(열) 추가</button>
             </div>
+
+            <!-- 4) 사용자정의(가중치) + 로그 (버튼 오른쪽 칼럼) -->
             <div class="col-md-3">
-              <label class="form-label">대안</label>
-              <select class="form-select form-select-sm" v-model="alt">
-                <option>대안0</option>
-                <option>대안1</option>
-                <option>대안2</option>
-              </select>
+              <label class="form-label">사용자정의(가중치)</label>
+              <div class="d-flex flex-wrap gap-2" id="argContainer">
+                <!-- JS가 동적으로 항목 삽입 -->
+              </div>
+
+              <!-- 로그 -->
+              <div class="small text-muted mt-2 text-end">로그</div>
+              <div class="scroll-box" style="max-height: 160px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 5px; padding: 8px;">
+                <div id="logArea" class="small text-muted"></div>
+              </div>
             </div>
           </div>
 
-          <!-- 표준화 및 수식 선택 -->
+          <!-- 표준화 (간단히 유지) -->
           <div class="row mb-2">
             <div class="col-md-3">
               <label class="form-label">표준화 방법</label>
               <div class="form-check">
-                <label><input type="radio" name="stdMethod" value="Z-score"></label>
-
-                <label class="form-check-label" for="zscore">Z-score</label>
+                <label><input type="radio" name="stdMethod" value="Z-score" v-model="stdMethod"> Z-score</label>
               </div>
               <div class="form-check">
-                <label><input type="radio" name="stdMethod" value="Rescaling"></label>
-                <label class="form-check-label" for="rescaling">Rescaling</label>
-              </div>
-              <!--<div class="form-check">
-                <input class="form-check-input" type="radio" id="none" />
-                <label class="form-check-label" for="none">표준화 안함</label>
-              </div>-->
-            </div>
-            
-            <div class="col-md-3">
-              <label class="form-label">사용자정의(가중치)</label>
-              <div class="d-flex flex-wrap gap-2" id="argContainer">
-                <!-- 여기에 JS가 동적으로 항목 삽입 -->
+                <label><input type="radio" name="stdMethod" value="Rescaling" v-model="stdMethod"> Rescaling</label>
               </div>
             </div>
-            <div class="col-md-3">
-
-
-
-            <div class="col-md-3">
-              <!--
-              <label class="form-label">수식 선택</label>
-              
-              <div class="form-check">
-                <input class="form-check-input" type="radio" name="formula" id="formula1" />
-                <label class="form-check-label" for="formula1">ΣP = ...</label>
-              </div>
-              <div class="form-check">
-                <input class="form-check-input" type="radio" name="formula" id="formula2" />
-                <label class="form-check-label" for="formula2">IP = ...</label>
-              </div>
-              -->
-            </div>
-            
+            <div class="col-md-9"><!-- 자리 채움 --></div>
           </div>
 
         </div>
 
-        <!-- 🔻 3분할 그리드 -->
+        <!-- 🔻 2개 그리드 -->
         <div class="d-flex flex-column" style="gap: 10px;">
           <div class="border rounded">
             <div class="p-1 bg-light border-bottom fw-bold">인자 목록</div>
@@ -104,55 +78,39 @@ window.AnalysisPage = {
         </div>
       </div>
 
-      <!-- ✅ 우측: 실행 및 요약 -->
+      <!-- ✅ 우측: 가중치 방식 + 버튼 -->
       <div style="width: 260px;">
         <div class="border p-3 bg-white rounded mb-3">
-          <!--
-          <label class="form-label fw-bold">분석방법</label>
-          <div class="form-check">
-            <input class="form-check-input" type="radio" name="analysis" id="psr" />
-            <label class="form-check-label" for="psr">PSR 분석</label>
-          </div>
-          <div class="form-check">
-            <input class="form-check-input" type="radio" name="analysis" id="factor" />
-            <label class="form-check-label" for="factor">요인 분석</label>
-          </div>
-
-          <hr>
-          -->
           <label class="form-label fw-bold">가중치 방식</label>
           <div class="form-check">
-            <label><input type="radio" name="weightMode" value="equal"  checked> 동일가중치</label>
-          
+            <label><input type="radio" name="weightMode" value="equal"  v-model="weightMode"> 동일가중치</label>
           </div>
-          <!--
           <div class="form-check">
-            <input class="form-check-input" type="radio" name="weight" id="entropy" />
-            <label class="form-check-label" for="entropy">Entropy</label>
-          </div>
-          -->
-          <div class="form-check">
-            <label><input type="radio" name="weightMode" value="custom"> 사용자정의</label>
+            <label><input type="radio" name="weightMode" value="custom" v-model="weightMode"> 사용자정의</label>
           </div>
         </div>
 
-        <!-- 버튼 -->
         <div class="d-grid gap-2">
           <button class="btn btn-primary btn-sm" @click="runResult">분석 실행</button>
           <button class="btn btn-secondary btn-sm" @click="confirmReset">설정 초기화</button>
-          <div class="small text-muted mt-2">로그</div>
-          <div class="scroll-box" style="max-height: 300px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 5px; padding: 10px; margin-top: 10px;">
-            <div id="logArea" class="small text-muted mt-2"></div>
-          </div>
         </div>
       </div>
-    </div>
+
+      <!-- 시군구 선택 모달 -->
+      <sgg-picker-modal ref="sggPicker" @apply="onSggApply"></sgg-picker-modal>
+    </div
   `,
+  components: {
+    'sgg-picker-modal': window.CommonComponents.SggPickerModal
+  },
+
   data() {
     return {
       region: '',
       sggOptions: [],
-      factors: []
+      factors: [],
+      weightMode: 'equal',
+      activeCombos: []  
     };
   },
   mounted() {
@@ -162,12 +120,24 @@ window.AnalysisPage = {
         this.initRawDataGrid();
         console.log("✅ initRawDataGrid 호출됨");
         this.initCategoryGrid();
+        this.initResultGrid();
         this.initWeightGrid();
         this.loadArgsAndRender();
         loadSggOptions();
     }, 300);  // 100~300ms 정도로 시작
   },
+  watch: {
+      // 가중치 모드 변경 시 숫자 입력칸 enable/disable
+      weightMode() {
+        this.toggleCustomInputs();
+      }
+    },
   methods: {
+    getActiveCombos() {
+         return (this.selectedCombos && this.selectedCombos.length)
+           ? this.selectedCombos
+           : (this.activeCombos || []);
+    },
     getSelectedArgs() {
       // 체크된 인자 코드 배열 (숫자 배열)
       return Array.from(
@@ -180,7 +150,26 @@ window.AnalysisPage = {
       // 디바운스 사용 중이면 this.refreshRawDataGrid(), 아니면 바로:
       this.initRawDataGrid();
     },
+    // sgg_cd -> 시군구 이름 찾기(없으면 코드 그대로)
+    sggName(bjcd) {
+      const f = (this.sggOptions || []).find(s => String(s.bjcd) === String(bjcd));
+      return f ? f.name : String(bjcd);
+    },
 
+    // analysis_value(=getRawData 결과)에서 기본 동적열 콤보 추출
+    // limit: 너무 넓어지는 걸 방지(원하면 숫자 조절)
+    deriveCombosFromData(rows, limit = 8) {
+      const out = [];
+      const seen = new Set();
+      for (const r of rows || []) {
+        const key = `${r.sup_cd}_${r.sgg_cd}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ sup_cd: r.sup_cd, bjcd: r.sgg_cd, name: this.sggName(r.sgg_cd) });
+        if (out.length >= limit) break;
+      }
+      return out;
+    },
     buildRawFilter() {
       return {
         demand: this.demand || '',
@@ -192,12 +181,127 @@ window.AnalysisPage = {
         selectedArgs: this.getSelectedArgs(), 
       };
     },
+    openSggModal() {
+      const defaultSup = this.supCd ? [this.supCd] : ['SUP002'];
+      this.$refs.sggPicker.open({
+        preselected: this.selectedCombos, // 현재 선택 유지
+        defaultSups: defaultSup
+      });
+    },
+    toggleCustomInputs() {
+      const isCustom = this.weightMode === 'custom';
+      const container = document.getElementById('argContainer');
+      if (!container) return;
+  
+      // argContainer 내부의 '숫자 입력'만 토글 (체크박스는 건드리지 않음)
+      container.querySelectorAll('input.form-control[type="number"]').forEach(inp => {
+        inp.disabled = !isCustom;
+        inp.classList.toggle('bg-light', !isCustom); // 비활성시 살짝 흐리게
+      });
+    },
+    onSggApply(combos) {
+      this.selectedCombos = combos || [];
+      this.activeCombos = this.selectedCombos;
+      this.applySggColumns();
+      // ✅ 선택 변경에 맞춰 데이터도 재세팅
+      this.initRawDataGrid();
+      this.initResultGrid(); // 결과 그리드도 같은 열 기준으로 갱신
+    },
+    
+    // async initRawDataGrid() {
+    //   console.log("✅ initRawDataGrid 진입");
+    
+    //   const filters = this.buildRawFilter();
+    //   const all = await window.DB.getRawData();
+    
+    //   // 1) 조건 필터
+    //   const filtered = (all || []).filter(row => {
+    //     const y = parseInt(row.period, 10);
+    //     if (filters.startYear && !Number.isNaN(y) && y < filters.startYear) return false;
+    //     if (filters.endYear   && !Number.isNaN(y) && y > filters.endYear)   return false;
+    //     if (filters.demand && row.sup_cd !== filters.demand) return false;
+    //     if (filters.region && row.sgg_cd !== filters.region) return false;
+    //     if (filters.selectedArgs?.length && !filters.selectedArgs.includes(Number(row.arg_id))) return false;
+    //     return true;
+    //   });
+    
+    //   console.log("📊 필터링 후 건수:", filtered.length);
+    
+    //   // 2) 현재 선택된 열(시군구×수요처)
+    //   const combos = this.selectedCombos || [];
+    //   const hasCombos = combos.length > 0;
+    
+    //   // 3) 레코드 1개 = 행 1개 (해당 동적열 1칸에만 값 채움) + Arg(숨김) 포함
+    //   let tableRows = [];
+    //   if (hasCombos) {
+    //     const allowSet = new Set(combos.map(c => `${c.sup_cd}_${c.bjcd}`));
+    //     for (const r of filtered) {
+    //       const yearStr = String(r.period);
+    //       const colKey = `${r.sup_cd}_${r.sgg_cd}`;
+    //       if (!allowSet.has(colKey)) continue;
+    
+    //       const v = Number(r.val);
+    //       const rec = {
+    //         Year: Number(yearStr) || yearStr,
+    //         Arg: Number(r.arg_id) // ✅ 숨김 컬럼으로 arg_id 보존
+    //       };
+    //       rec[colKey] = Number.isFinite(v) ? v : undefined;
+    //       tableRows.push(rec);
+    //     }
+    //   } else {
+    //     // 콤보 없을 때는 세로 테이블로 fallback
+    //     tableRows = filtered.map(r => ({
+    //       period: r.period,
+    //       sup_cd: r.sup_cd,
+    //       arg_id: Number(r.arg_id),
+    //       sgg_cd: r.sgg_cd,
+    //       val: Number(r.val)
+    //     }));
+    //   }
+    
+    //   // 4) 컬럼 구성 (동적열 모드일 때 Arg 숨김 컬럼 추가)
+    //   const columns = hasCombos
+    //     ? [
+    //         { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
+    //         // ✅ 숨김 Arg 컬럼: 백엔드 normalizeGridRows()에서 사용
+    //         { title:"Arg", field:"Arg", visible:false },
+    //         ...combos.map(c => ({
+    //           title: this.prefixForSup(c.sup_cd) + c.name,
+    //           field: `${c.sup_cd}_${c.bjcd}`,
+    //           editor: "input",
+    //           headerHozAlign: "center",
+    //           hozAlign: "right"
+    //         }))
+    //       ]
+    //     : [
+    //         // { title: "년도",   field: "period", editor: "input", width: 80 },
+    //         // { title: "수요처", field: "sup_cd", editor: "input" },
+    //         // { title: "인자",   field: "arg_id", editor: "input", width: 80 },
+    //         // { title: "시군구", field: "sgg_cd", editor: "input" },
+    //         // { title: "값",     field: "val",    editor: "input" }
+    //       ];
+    
+    //   // 5) 테이블 생성/갱신
+    //   if (!this.table) {
+    //     this.table = new Tabulator("#grid-rawdata", {
+    //       data: tableRows,
+    //       layout: "fitColumns",
+    //       columns
+    //     });
+    //     console.log("📦 Tabulator Mounted for RawData (row-per-record + Arg hidden)");
+    //   } else {
+    //     this.table.setColumns(columns);
+    //     await this.table.setData(tableRows);
+    //     this.table.redraw(true);
+    //     console.log("🔄 setColumns + setData 완료 (row-per-record + Arg hidden)");
+    //   }
+    // },
     async initRawDataGrid() {
-      console.log("✅ initRawDataGrid 진입");
       const filters = this.buildRawFilter();
-      console.log(filters.selectedArgs, "체크박스값");
       const all = await window.DB.getRawData();
-      const data = (all || []).filter(row => {
+    
+      // 1) 조건 필터링
+      const filtered = (all || []).filter(row => {
         const y = parseInt(row.period, 10);
         if (filters.startYear && !Number.isNaN(y) && y < filters.startYear) return false;
         if (filters.endYear   && !Number.isNaN(y) && y > filters.endYear)   return false;
@@ -207,46 +311,67 @@ window.AnalysisPage = {
         return true;
       });
     
-      console.log("📊 필터링 후 건수:", data.length);
+      // 2) 사용할 콤보: (a) 사용자가 고른 selectedCombos 우선, (b) 비어있으면 데이터에서 자동 파생
+      const autoCombos = (!this.selectedCombos || this.selectedCombos.length === 0)
+        ? this.deriveCombosFromData(filtered, 8)
+        : [];
+      const combos = (this.selectedCombos && this.selectedCombos.length)
+        ? this.selectedCombos
+        : autoCombos;
+        this.activeCombos = combos;
     
+      const allowSet = new Set((combos || []).map(c => `${c.sup_cd}_${c.bjcd}`));
+    
+      // 3) 행 구성(레코드 1개 = 그리드 1행): Year + Arg(hidden) + 해당 열 1칸만 값
+      const tableRows = [];
+      for (const r of filtered) {
+        const colKey = `${r.sup_cd}_${r.sgg_cd}`;
+        if (!allowSet.has(colKey)) continue;  // 자동/선택 콤보에 없는 열은 제외
+        const yearStr = String(r.period);
+        const v = Number(r.val);
+        const rec = {
+          Year: Number(yearStr) || yearStr,
+          Arg: Number(r.arg_id)
+        };
+        rec[colKey] = Number.isFinite(v) ? v : undefined;
+        tableRows.push(rec);
+      }
+    
+      // 4) 컬럼 구성(동적열)
+      const columns = [
+        { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
+        { title:"Arg",  field:"Arg",  visible:false },
+        ...(combos || []).map(c => ({
+          title: this.prefixForSup(c.sup_cd) + c.name,
+          field: `${c.sup_cd}_${c.bjcd}`,
+          editor: "input",
+          headerHozAlign: "center",
+          hozAlign: "right"
+        }))
+      ];
+    
+      // 5) Tabulator 생성/갱신
       if (!this.table) {
         this.table = new Tabulator("#grid-rawdata", {
-          data,
+          data: tableRows,
           layout: "fitColumns",
-          columns: [
-            { title: "년도",   field: "period", editor: "input", width: 80 },
-            { title: "수요처", field: "sup_cd", editor: "input" },
-            { title: "인자",   field: "arg_id", editor: "input", width: 80 },
-            { title: "시군구", field: "sgg_cd", editor: "input" },
-            { title: "값",     field: "val",    editor: "input" }
-          ]
+          columns
         });
-        console.log("📦 Tabulator Mounted for RawData");
       } else {
-        await this.table.setData(data);      // ✅ 핵심: setData 사용
-        this.table.redraw(true);             // ✅ 필요시 강제 리렌더
-        console.log("🔄 setData 완료");
+        this.table.setColumns(columns);
+        await this.table.setData(tableRows);
+        this.table.redraw(true);
       }
     },
+    
     _getGridActiveRows() {
       if (!this.table) return [];
       try {
         // Tabulator v5: getRows("active") → RowComponent[] → getData()
-        const raw = this.table.getRows
+        const rows = this.table.getRows
           ? this.table.getRows("active").map(r => r.getData())
           : (this.table.getData ? this.table.getData() : []);
-  
-        // 숫자 필드는 숫자로 변환해서 백엔드가 쓰기 편하게
-        return raw.map(r => ({
-          period: Number(r.period) || r.period,   // 연도는 숫자로(문자면 원본 유지)
-          sup_cd: r.sup_cd,
-          arg_id: Number(r.arg_id),              // 인자는 숫자로
-          sgg_cd: r.sgg_cd,
-          val: Number(r.val),                    // 값은 숫자로
-        })).filter(r =>
-          Number.isFinite(r.arg_id) &&
-          (typeof r.val === 'number' && !Number.isNaN(r.val))
-        );
+        return rows; // ✅ 있는 그대로 (Year, Arg, SUPxxx_bjcd...)
       } catch (e) {
         console.warn('⚠ _getGridActiveRows 실패:', e);
         return [];
@@ -263,6 +388,99 @@ window.AnalysisPage = {
           { title: "분야명", field: "category", editor: "input" }
         ]
         });
+    },
+    // 새 함수 추가
+    async initResultGrid(params = {}) {
+      // 1) 서버에서 결과 로드
+      const rows = await window.DB.getResultDetail(params) || [];
+
+      // 2) 현재 선택된 동적 열(시군구×수요처)
+       // ✅ 결과 그리드는 '활성 콤보'(선택 or 자동)로 항상 렌더
+       let combos = this.getActiveCombos();
+       if (!combos.length) {
+         // 혹시라도 비어있다면 결과 rows로부터 파생(백업 플랜)
+         combos = this.deriveCombosFromData(rows, 8);
+         this.activeCombos = combos;
+       }
+       const hasCombos = combos.length > 0;
+      const allowSet = new Set(combos.map(c => `${c.sup_cd}_${c.bjcd}`));
+
+      // 3) 행 구성: "레코드 1개 = 그리드 1행" (인자 목록과 동일한 모드)
+      //    Year, Arg(숨김), 해당 동적열 1칸에만 wt_val 채움
+      const tableRows = [];
+      if (hasCombos) {
+        for (const r of rows) {
+          const colKey = `${r.sup_cd}_${r.sgg_cd}`;
+          if (!allowSet.has(colKey)) continue;             // 선택한 열만 표시
+          const rec = {
+            Year: Number(r.period) || String(r.period),    // 연도
+            Arg: Number(r.arg_id)                          // 숨김 arg_id
+          };
+          const v = Number(r.wt_val);
+          rec[colKey] = Number.isFinite(v) ? v : undefined; // ✅ 최종값 = wt_val
+          tableRows.push(rec);
+        }
+      } else {
+        // 선택된 열이 없으면 빈표(또는 세로표로 fallback 하고 싶으면 여기서 구성)
+      }
+
+      // 4) 컬럼 구성: 인자 목록과 동일(Year + Arg(hidden) + 동적열들)
+      const columns = hasCombos
+          ? [
+              { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
+              { title:"Arg",  field:"Arg",  visible:false },
+              ...combos.map(c => ({
+                title: this.prefixForSup(c.sup_cd) + c.name,
+                field: `${c.sup_cd}_${c.bjcd}`,
+                headerHozAlign: "center",
+                hozAlign: "right",
+                editor: "input"
+              }))
+            ]
+          : [
+              // 동적열을 쓰지 않는 모드는 여기 비워둠
+            ];
+
+        // 5) Tabulator 생성/갱신 (#grid-category를 "결과" 그리드로 사용)
+        if (!this.resultTable) {
+          this.resultTable = new Tabulator("#grid-category", {
+            data: tableRows,
+            layout: "fitColumns",
+            columns
+          });
+        } else {
+          this.resultTable.setColumns(columns);
+          await this.resultTable.setData(tableRows);
+          this.resultTable.redraw(true);
+        }
+      },
+      applySggColumns() {
+        //const combos = this.selectedCombos || [];
+        const combos = this.getActiveCombos();
+        const cols = [
+          { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
+          { title:"Arg",  field:"Arg",  visible:false },
+          ...combos.map(c => ({
+            title: this.prefixForSup(c.sup_cd) + c.name,
+            field: `${c.sup_cd}_${c.bjcd}`,
+            editor: "input",
+            headerHozAlign: "center",
+            hozAlign: "right"
+          }))
+        ];
+      
+        const current = this.table?.getData() || [];
+        this.table?.setColumns(cols);
+        this.table?.setData(current);
+      
+        // 결과 그리드도 같은 열로 정렬
+        const rCurrent = this.resultTable?.getData() || [];
+        this.resultTable?.setColumns(cols);
+        this.resultTable?.setData(rCurrent);
+      },
+      
+    prefixForSup(sup) {
+      return sup==='SUP001' ? '생_' : sup==='SUP002' ? '공_' : sup==='SUP003' ? '농_' : '';
     },
     async loadArgsAndRender() {
       // 1. DB에서 arg 목록 가져오기 (Electron preload나 ipcRenderer 통해)
@@ -307,6 +525,8 @@ window.AnalysisPage = {
 
       container.addEventListener('change', () => this.initRawDataGrid());
       container.addEventListener('input', () => this.initRawDataGrid());
+
+      this.toggleCustomInputs();
     },
     async runAnalysis() {
       const ts = new Date().toLocaleString('ko-KR', { hour12: false, timeZone: 'Asia/Seoul' });
@@ -332,8 +552,8 @@ window.AnalysisPage = {
     },
     async runResult() {
       ModalManager.confirmModal.show(
-        "설정 초기화",
-        "설정을 초기화하시겠습니까?",
+        "분석실행",
+        "분석을 시작하시겠습니까?",
         () => {
           //this.resetSettings();  // ✅ 확인 눌렀을 때 실행할 로직
         },
@@ -342,13 +562,14 @@ window.AnalysisPage = {
         }
       );
       // ModalManager.dangerModal.show("⚠ 위험", "이 작업은 되돌릴 수 없습니다!");
-      const weightMode = document.querySelector('input[name=weightMode]:checked')?.value || 'equal'; // 'equal' | 'custom'
+      //const weightMode = document.querySelector('input[name=weightMode]:checked')?.value || 'equal'; // 'equal' | 'custom'
+      const weightMode = this.weightMode || 'equal';
       // 1) 화면의 검색 조건 수집
       const results = {
         demand: document.querySelector('#demandSelect')?.value || null, // = supplier_code
         startYear: Number(document.querySelector('#startYear')?.value || 0),
         endYear: Number(document.querySelector('#endYear')?.value || 0),
-        sgg: document.querySelector('#sggSelect')?.value || null,       // = sgg_code
+        // sgg: document.querySelector('#sggSelect')?.value || null,       // = sgg_code
         stdMethod: document.querySelector('input[name="stdMethod"]:checked')?.value || null, // 'Z-score' | 'Rescaling'
         weightMode,
     
@@ -394,10 +615,24 @@ window.AnalysisPage = {
       try {
         const res = await window.DB.runResult(results);
         console.log('✅ result insert:', res);
+
+          // 1) 로그 (DB에서 준 실행시각)
+          const stamp = res?.arg_dt
+          || new Date().toLocaleString('ko-KR', { hour12: false, timeZone: 'Asia/Seoul' });
+        const msg = `[${stamp}] 분석 실행`;
+        const logs = JSON.parse(localStorage.getItem('analysisLogs') || '[]');
+        logs.push(msg);
+        localStorage.setItem('analysisLogs', JSON.stringify(logs));
+        this.updateLogDisplay();
+
+        // 2) 결과 그리드 갱신: 방금 실행(run_id) 기준
+        await this.initResultGrid({ arg_dt: res?.arg_dt || null });
+        
       } catch (e) {
         console.error('❌ runResult error:', e);
       }
 
+      console.log("121212");
       // 3) IPC 호출 페이로드
       // const payload = {
       //   demand, startYear, endYear, sgg, alt, stdMethod,
