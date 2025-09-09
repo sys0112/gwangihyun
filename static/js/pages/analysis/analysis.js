@@ -109,7 +109,8 @@ window.AnalysisPage = {
       region: '',
       sggOptions: [],
       factors: [],
-      weightMode: 'equal' 
+      weightMode: 'equal',
+      activeCombos: []  
     };
   },
   mounted() {
@@ -132,6 +133,11 @@ window.AnalysisPage = {
       }
     },
   methods: {
+    getActiveCombos() {
+         return (this.selectedCombos && this.selectedCombos.length)
+           ? this.selectedCombos
+           : (this.activeCombos || []);
+    },
     getSelectedArgs() {
       // 체크된 인자 코드 배열 (숫자 배열)
       return Array.from(
@@ -144,7 +150,26 @@ window.AnalysisPage = {
       // 디바운스 사용 중이면 this.refreshRawDataGrid(), 아니면 바로:
       this.initRawDataGrid();
     },
+    // sgg_cd -> 시군구 이름 찾기(없으면 코드 그대로)
+    sggName(bjcd) {
+      const f = (this.sggOptions || []).find(s => String(s.bjcd) === String(bjcd));
+      return f ? f.name : String(bjcd);
+    },
 
+    // analysis_value(=getRawData 결과)에서 기본 동적열 콤보 추출
+    // limit: 너무 넓어지는 걸 방지(원하면 숫자 조절)
+    deriveCombosFromData(rows, limit = 8) {
+      const out = [];
+      const seen = new Set();
+      for (const r of rows || []) {
+        const key = `${r.sup_cd}_${r.sgg_cd}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ sup_cd: r.sup_cd, bjcd: r.sgg_cd, name: this.sggName(r.sgg_cd) });
+        if (out.length >= limit) break;
+      }
+      return out;
+    },
     buildRawFilter() {
       return {
         demand: this.demand || '',
@@ -176,15 +201,106 @@ window.AnalysisPage = {
     },
     onSggApply(combos) {
       this.selectedCombos = combos || [];
-      this.applySggColumns(); // 선택 결과대로 그리드 열 재구성 (기존 메서드 그대로 활용)
+      this.activeCombos = this.selectedCombos;
+      this.applySggColumns();
+      // ✅ 선택 변경에 맞춰 데이터도 재세팅
+      this.initRawDataGrid();
+      this.initResultGrid(); // 결과 그리드도 같은 열 기준으로 갱신
     },
-    async initRawDataGrid() {
-      console.log("✅ initRawDataGrid 진입");
     
+    // async initRawDataGrid() {
+    //   console.log("✅ initRawDataGrid 진입");
+    
+    //   const filters = this.buildRawFilter();
+    //   const all = await window.DB.getRawData();
+    
+    //   // 1) 조건 필터
+    //   const filtered = (all || []).filter(row => {
+    //     const y = parseInt(row.period, 10);
+    //     if (filters.startYear && !Number.isNaN(y) && y < filters.startYear) return false;
+    //     if (filters.endYear   && !Number.isNaN(y) && y > filters.endYear)   return false;
+    //     if (filters.demand && row.sup_cd !== filters.demand) return false;
+    //     if (filters.region && row.sgg_cd !== filters.region) return false;
+    //     if (filters.selectedArgs?.length && !filters.selectedArgs.includes(Number(row.arg_id))) return false;
+    //     return true;
+    //   });
+    
+    //   console.log("📊 필터링 후 건수:", filtered.length);
+    
+    //   // 2) 현재 선택된 열(시군구×수요처)
+    //   const combos = this.selectedCombos || [];
+    //   const hasCombos = combos.length > 0;
+    
+    //   // 3) 레코드 1개 = 행 1개 (해당 동적열 1칸에만 값 채움) + Arg(숨김) 포함
+    //   let tableRows = [];
+    //   if (hasCombos) {
+    //     const allowSet = new Set(combos.map(c => `${c.sup_cd}_${c.bjcd}`));
+    //     for (const r of filtered) {
+    //       const yearStr = String(r.period);
+    //       const colKey = `${r.sup_cd}_${r.sgg_cd}`;
+    //       if (!allowSet.has(colKey)) continue;
+    
+    //       const v = Number(r.val);
+    //       const rec = {
+    //         Year: Number(yearStr) || yearStr,
+    //         Arg: Number(r.arg_id) // ✅ 숨김 컬럼으로 arg_id 보존
+    //       };
+    //       rec[colKey] = Number.isFinite(v) ? v : undefined;
+    //       tableRows.push(rec);
+    //     }
+    //   } else {
+    //     // 콤보 없을 때는 세로 테이블로 fallback
+    //     tableRows = filtered.map(r => ({
+    //       period: r.period,
+    //       sup_cd: r.sup_cd,
+    //       arg_id: Number(r.arg_id),
+    //       sgg_cd: r.sgg_cd,
+    //       val: Number(r.val)
+    //     }));
+    //   }
+    
+    //   // 4) 컬럼 구성 (동적열 모드일 때 Arg 숨김 컬럼 추가)
+    //   const columns = hasCombos
+    //     ? [
+    //         { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
+    //         // ✅ 숨김 Arg 컬럼: 백엔드 normalizeGridRows()에서 사용
+    //         { title:"Arg", field:"Arg", visible:false },
+    //         ...combos.map(c => ({
+    //           title: this.prefixForSup(c.sup_cd) + c.name,
+    //           field: `${c.sup_cd}_${c.bjcd}`,
+    //           editor: "input",
+    //           headerHozAlign: "center",
+    //           hozAlign: "right"
+    //         }))
+    //       ]
+    //     : [
+    //         // { title: "년도",   field: "period", editor: "input", width: 80 },
+    //         // { title: "수요처", field: "sup_cd", editor: "input" },
+    //         // { title: "인자",   field: "arg_id", editor: "input", width: 80 },
+    //         // { title: "시군구", field: "sgg_cd", editor: "input" },
+    //         // { title: "값",     field: "val",    editor: "input" }
+    //       ];
+    
+    //   // 5) 테이블 생성/갱신
+    //   if (!this.table) {
+    //     this.table = new Tabulator("#grid-rawdata", {
+    //       data: tableRows,
+    //       layout: "fitColumns",
+    //       columns
+    //     });
+    //     console.log("📦 Tabulator Mounted for RawData (row-per-record + Arg hidden)");
+    //   } else {
+    //     this.table.setColumns(columns);
+    //     await this.table.setData(tableRows);
+    //     this.table.redraw(true);
+    //     console.log("🔄 setColumns + setData 완료 (row-per-record + Arg hidden)");
+    //   }
+    // },
+    async initRawDataGrid() {
       const filters = this.buildRawFilter();
       const all = await window.DB.getRawData();
     
-      // 1) 조건 필터
+      // 1) 조건 필터링
       const filtered = (all || []).filter(row => {
         const y = parseInt(row.period, 10);
         if (filters.startYear && !Number.isNaN(y) && y < filters.startYear) return false;
@@ -195,77 +311,59 @@ window.AnalysisPage = {
         return true;
       });
     
-      console.log("📊 필터링 후 건수:", filtered.length);
+      // 2) 사용할 콤보: (a) 사용자가 고른 selectedCombos 우선, (b) 비어있으면 데이터에서 자동 파생
+      const autoCombos = (!this.selectedCombos || this.selectedCombos.length === 0)
+        ? this.deriveCombosFromData(filtered, 8)
+        : [];
+      const combos = (this.selectedCombos && this.selectedCombos.length)
+        ? this.selectedCombos
+        : autoCombos;
+        this.activeCombos = combos;
     
-      // 2) 현재 선택된 열(시군구×수요처)
-      const combos = this.selectedCombos || [];
-      const hasCombos = combos.length > 0;
+      const allowSet = new Set((combos || []).map(c => `${c.sup_cd}_${c.bjcd}`));
     
-      // 3) 레코드 1개 = 행 1개 (해당 동적열 1칸에만 값 채움) + Arg(숨김) 포함
-      let tableRows = [];
-      if (hasCombos) {
-        const allowSet = new Set(combos.map(c => `${c.sup_cd}_${c.bjcd}`));
-        for (const r of filtered) {
-          const yearStr = String(r.period);
-          const colKey = `${r.sup_cd}_${r.sgg_cd}`;
-          if (!allowSet.has(colKey)) continue;
-    
-          const v = Number(r.val);
-          const rec = {
-            Year: Number(yearStr) || yearStr,
-            Arg: Number(r.arg_id) // ✅ 숨김 컬럼으로 arg_id 보존
-          };
-          rec[colKey] = Number.isFinite(v) ? v : undefined;
-          tableRows.push(rec);
-        }
-      } else {
-        // 콤보 없을 때는 세로 테이블로 fallback
-        tableRows = filtered.map(r => ({
-          period: r.period,
-          sup_cd: r.sup_cd,
-          arg_id: Number(r.arg_id),
-          sgg_cd: r.sgg_cd,
-          val: Number(r.val)
-        }));
+      // 3) 행 구성(레코드 1개 = 그리드 1행): Year + Arg(hidden) + 해당 열 1칸만 값
+      const tableRows = [];
+      for (const r of filtered) {
+        const colKey = `${r.sup_cd}_${r.sgg_cd}`;
+        if (!allowSet.has(colKey)) continue;  // 자동/선택 콤보에 없는 열은 제외
+        const yearStr = String(r.period);
+        const v = Number(r.val);
+        const rec = {
+          Year: Number(yearStr) || yearStr,
+          Arg: Number(r.arg_id)
+        };
+        rec[colKey] = Number.isFinite(v) ? v : undefined;
+        tableRows.push(rec);
       }
     
-      // 4) 컬럼 구성 (동적열 모드일 때 Arg 숨김 컬럼 추가)
-      const columns = hasCombos
-        ? [
-            { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
-            // ✅ 숨김 Arg 컬럼: 백엔드 normalizeGridRows()에서 사용
-            { title:"Arg", field:"Arg", visible:false },
-            ...combos.map(c => ({
-              title: this.prefixForSup(c.sup_cd) + c.name,
-              field: `${c.sup_cd}_${c.bjcd}`,
-              editor: "input",
-              headerHozAlign: "center",
-              hozAlign: "right"
-            }))
-          ]
-        : [
-            // { title: "년도",   field: "period", editor: "input", width: 80 },
-            // { title: "수요처", field: "sup_cd", editor: "input" },
-            // { title: "인자",   field: "arg_id", editor: "input", width: 80 },
-            // { title: "시군구", field: "sgg_cd", editor: "input" },
-            // { title: "값",     field: "val",    editor: "input" }
-          ];
+      // 4) 컬럼 구성(동적열)
+      const columns = [
+        { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
+        { title:"Arg",  field:"Arg",  visible:false },
+        ...(combos || []).map(c => ({
+          title: this.prefixForSup(c.sup_cd) + c.name,
+          field: `${c.sup_cd}_${c.bjcd}`,
+          editor: "input",
+          headerHozAlign: "center",
+          hozAlign: "right"
+        }))
+      ];
     
-      // 5) 테이블 생성/갱신
+      // 5) Tabulator 생성/갱신
       if (!this.table) {
         this.table = new Tabulator("#grid-rawdata", {
           data: tableRows,
           layout: "fitColumns",
           columns
         });
-        console.log("📦 Tabulator Mounted for RawData (row-per-record + Arg hidden)");
       } else {
         this.table.setColumns(columns);
         await this.table.setData(tableRows);
         this.table.redraw(true);
-        console.log("🔄 setColumns + setData 완료 (row-per-record + Arg hidden)");
       }
     },
+    
     _getGridActiveRows() {
       if (!this.table) return [];
       try {
@@ -297,8 +395,14 @@ window.AnalysisPage = {
       const rows = await window.DB.getResultDetail(params) || [];
 
       // 2) 현재 선택된 동적 열(시군구×수요처)
-      const combos = this.selectedCombos || [];
-      const hasCombos = combos.length > 0;
+       // ✅ 결과 그리드는 '활성 콤보'(선택 or 자동)로 항상 렌더
+       let combos = this.getActiveCombos();
+       if (!combos.length) {
+         // 혹시라도 비어있다면 결과 rows로부터 파생(백업 플랜)
+         combos = this.deriveCombosFromData(rows, 8);
+         this.activeCombos = combos;
+       }
+       const hasCombos = combos.length > 0;
       const allowSet = new Set(combos.map(c => `${c.sup_cd}_${c.bjcd}`));
 
       // 3) 행 구성: "레코드 1개 = 그리드 1행" (인자 목록과 동일한 모드)
@@ -350,27 +454,31 @@ window.AnalysisPage = {
           this.resultTable.redraw(true);
         }
       },
-    applySggColumns() {
-      const cols = [
-        { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
-        { title:"Arg", field:"Arg", visible:false }, // ✅ 유지
-        ...(this.selectedCombos||[]).map(c => ({
-          title: this.prefixForSup(c.sup_cd) + c.name,
-          field: `${c.sup_cd}_${c.bjcd}`,
-          editor: "input",
-          headerHozAlign: "center",
-          hozAlign: "right"
-        }))
-      ];
-      const current = this.table?.getData() || [];
-      this.table?.setColumns(cols);
-      this.table?.setData(current);
-
-       // 결과 그리드도 동일한 컬럼으로 맞춤
-      const rCurrent = this.resultTable?.getData() || [];
-      this.resultTable?.setColumns(cols);
-      this.resultTable?.setData(rCurrent);
-    },
+      applySggColumns() {
+        //const combos = this.selectedCombos || [];
+        const combos = this.getActiveCombos();
+        const cols = [
+          { title:"Year", field:"Year", width:90, headerHozAlign:"center", hozAlign:"center", frozen:true },
+          { title:"Arg",  field:"Arg",  visible:false },
+          ...combos.map(c => ({
+            title: this.prefixForSup(c.sup_cd) + c.name,
+            field: `${c.sup_cd}_${c.bjcd}`,
+            editor: "input",
+            headerHozAlign: "center",
+            hozAlign: "right"
+          }))
+        ];
+      
+        const current = this.table?.getData() || [];
+        this.table?.setColumns(cols);
+        this.table?.setData(current);
+      
+        // 결과 그리드도 같은 열로 정렬
+        const rCurrent = this.resultTable?.getData() || [];
+        this.resultTable?.setColumns(cols);
+        this.resultTable?.setData(rCurrent);
+      },
+      
     prefixForSup(sup) {
       return sup==='SUP001' ? '생_' : sup==='SUP002' ? '공_' : sup==='SUP003' ? '농_' : '';
     },

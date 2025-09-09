@@ -148,12 +148,12 @@ module.exports = (db, ipcMain) => {
       gridRows = [],     // 🔹 프론트 그리드 데이터 (세로형 또는 새 그리드형)
     } = results || {};
 
-    if (!stdMethod || !weightMode) {
-      throw new Error('필수 조회 조건이 누락되었습니다.(stdMethod/weightMode)');
-    }
-    if (!paramMethod.length) {
-      throw new Error('선택된 인자가 없습니다.');
-    }
+    // if (!stdMethod || !weightMode) {
+    //   throw new Error('필수 조회 조건이 누락되었습니다.(stdMethod/weightMode)');
+    // }
+    // if (!paramMethod.length) {
+    //   throw new Error('선택된 인자가 없습니다.');
+    // }
 
     // 0) gridRows를 공통 포맷으로 정규화
     const rawRows = normalizeGridRows(gridRows, paramMethod);
