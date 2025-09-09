@@ -7,8 +7,8 @@ window.CommonComponents.SggPickerModal = {
     defaultSups: { type: Array, default: () => ['SUP002'] } // 기본 수요처(공업)
   },
   template: `
-    <div class="modal fade" tabindex="-1" ref="modalEl" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-scrollable modal-lg">
+    <div class="modal fade" tabindex="-1" ref="modalEl" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+      <div class="modal-dialog modal-dialog-scrollable modal-lg" @click.stop>
         <div class="modal-content">
           <div class="modal-header">
             <h5 class="modal-title">{{ title }}</h5>
@@ -33,7 +33,7 @@ window.CommonComponents.SggPickerModal = {
 
             <div class="input-group mb-2">
               <span class="input-group-text">검색</span>
-              <input type="text" class="form-control" v-model="sggQuery" placeholder="시군구명 입력">
+              <input type="text" class="form-control" v-model="sggQuery" placeholder="시군구명 입력" @keydown.enter.prevent>
             </div>
 
             <div class="table-responsive" style="max-height:50vh;">
@@ -50,7 +50,7 @@ window.CommonComponents.SggPickerModal = {
                     <td><code>{{ s.bjcd }}</code></td>
                     <td>{{ s.name }}</td>
                     <td>
-                      <button class="btn btn-outline-primary btn-sm" @click="addSgg(s)">추가</button>
+                      <button class="btn btn-outline-primary btn-sm" type="button" @mousedown.stop.prevent="addSgg(s)">추가</button>
                     </td>
                   </tr>
                   <tr v-if="!filteredSgg.length">
@@ -71,8 +71,8 @@ window.CommonComponents.SggPickerModal = {
           </div>
 
           <div class="modal-footer">
-            <button class="btn btn-secondary" @click="close()">닫기</button>
-            <button class="btn btn-primary" @click="apply()">선택 완료</button>
+            <button class="btn btn-secondary" type="button" @click.stop="close()">닫기</button>
+            <button class="btn btn-primary"   type="button" @click.stop="apply()">선택 완료</button>
           </div>
         </div>
       </div>
@@ -110,7 +110,7 @@ window.CommonComponents.SggPickerModal = {
     } catch (e) { console.warn(e); }
 
     // 부트스트랩 모달 핸들러
-    this.modal = new bootstrap.Modal(this.$refs.modalEl);
+    this.modal = new bootstrap.Modal(this.$refs.modalEl, { backdrop: 'static', keyboard: false });
   },
   methods: {
     prefixForSup(sup) {
@@ -131,17 +131,18 @@ window.CommonComponents.SggPickerModal = {
         ModalManager?.alertModal?.show?.("선택 필요", "수요처를 1개 이상 선택하세요.");
         return;
       }
+      const existing = new Set((this.selectedCombos || []).map(c => `${c.sup_cd}_${c.bjcd}`));
+      let next = this.selectedCombos || [];
       let added = 0;
       for (const sup of chosen) {
         const key = `${sup}_${s.bjcd}`;
-        if (!this.selectedCombosMap[key]) {
-          this.selectedCombos.push({ sup_cd: sup, bjcd: s.bjcd, name: s.name });
+        if (!existing.has(key)) {
+          next = [...next, { sup_cd: sup, bjcd: s.bjcd, name: s.name }];
+          existing.add(key);
           added++;
         }
       }
-      if (added > 0) {
-        // 노출된 배지 갱신만으로 충분. 열 반영은 부모가 처리.
-      }
+      if (added) this.selectedCombos = next;
     },
     removeCombo(sup_cd, bjcd) {
       this.selectedCombos = (this.selectedCombos || []).filter(c => !(c.sup_cd===sup_cd && c.bjcd===bjcd));

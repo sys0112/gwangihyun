@@ -107,6 +107,7 @@ window.DataInputComp = {
       selectedSggs: [],   // [{bjcd,name}]
       sggOptions: [],     // 전체 시군구
       sggQuery: '',
+      supCd: '', 
       _modal: null,
     };
   },
