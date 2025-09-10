@@ -168,7 +168,7 @@ window.AnalysisPage = {
       const f = (this.sggOptions || []).find(s => String(s.bjcd) === String(bjcd));
       return f ? f.name : String(bjcd);
     },
-    deriveCombosFromData(rows, limit = 8) {
+    deriveCombosFromData(rows, limit = 9999) {
       const out = [], seen = new Set();
       for (const r of rows || []) {
         const key = `${r.sup_cd}_${r.sgg_cd}`;
@@ -264,7 +264,7 @@ window.AnalysisPage = {
 
       // 2) 콤보(선택 없으면 자동 파생)
       const autoCombos = (!this.selectedCombos || this.selectedCombos.length === 0)
-        ? this.deriveCombosFromData(filtered, 8) : [];
+        ? this.deriveCombosFromData(filtered, 9999) : [];
       const combos = (this.selectedCombos && this.selectedCombos.length) ? this.selectedCombos : autoCombos;
       this.activeCombos = combos;
       const allowSet = new Set((combos || []).map(c => `${c.sup_cd}_${c.bjcd}`));
@@ -450,6 +450,8 @@ window.AnalysisPage = {
           selected.push({ key: f.keyid, name: f.key, percent });
         }
       }
+
+      
       results.weights = {};
       if (weightMode === 'equal') {
         const n = Math.max(1, selected.length || results.paramMethod.length);
@@ -459,7 +461,7 @@ window.AnalysisPage = {
       } else {
         selected.forEach(s => (results.weights[s.key] = Number(s.percent || 0)));
       }
-
+      console.log(results,"ㅋㅋ");
       try {
         const res = await window.DB.runResult(results);
 

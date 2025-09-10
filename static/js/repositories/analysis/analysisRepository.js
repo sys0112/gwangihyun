@@ -165,6 +165,7 @@ module.exports = (db, ipcMain) => {
 
     // 0) gridRows를 공통 포맷으로 정규화
     const rawRows = normalizeGridRows(gridRows, paramMethod);
+    // console.log(rawRows,"rowrow");
     if (!rawRows.length) {
       throw new Error('유효한 입력 데이터가 없습니다. (gridRows 정규화 결과 0건)');
     }
@@ -183,7 +184,7 @@ module.exports = (db, ipcMain) => {
       if (v > g.max) g.max = v;
       if (v < g.min) g.min = v;
     }
-
+    
     const statMap = {}; // { [arg_id]: {avg, stdev, max, min, count} }
     for (const [id, g] of Object.entries(grouped)) {
       const avg = g.sum / g.n;
@@ -197,7 +198,8 @@ module.exports = (db, ipcMain) => {
         count: g.n,
       };
     }
-
+    
+    console.log(rawRows,"row7");
     // 2) 표준화 계산 + 피벗 키 구성
     const pivot = new Map(); // 'period|sup|sgg|arg_id' -> { period,sup_cd,sgg_cd,transform,norm_val }
     for (const row of rawRows) {
