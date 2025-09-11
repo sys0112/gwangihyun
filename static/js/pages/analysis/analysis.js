@@ -417,6 +417,9 @@ window.AnalysisPage = {
 
     /* ---------- 실행/로그 & 결과 헤더 요약 ---------- */
     async runResult() {
+      const prev = this.activeArgFilterId;
+      this.activeArgFilterId = null;
+      await this.initRawDataGrid();               // 전체 인자 데이터로 그리드 재구성
       // 수집
       const std = this.stdMethod || 'Z-score';
       const weightMode = this.weightMode || 'equal';
