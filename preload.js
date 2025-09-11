@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('DB', {
     getZscore: () => ipcRenderer.invoke('result:save-zscore'),
     getRawData: () => ipcRenderer.invoke('result:raw-data'),
     getArgsData: () => ipcRenderer.invoke('result:getArgs'),
+    getResultN1Data: (results) => ipcRenderer.invoke('result:savePrecomputed', results),
+    getNextAltIndex: () => ipcRenderer.invoke('alt:getNextIndex'),
     getResultDetail: (params) => ipcRenderer.invoke('result:getDetailGrid', params),
     runResult: (results) => ipcRenderer.invoke('result:run', results),
     getArgs:      (opts)    => ipcRenderer.invoke('data:getArgs', opts),

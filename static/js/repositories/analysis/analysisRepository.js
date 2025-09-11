@@ -2,7 +2,12 @@
 const { logQuery, logError } = require('../utils/logger');
 
 module.exports = (db, ipcMain) => {
-
+  // ✅ 대안 번호 기본값: MAX(alt_idx)+1
+  ipcMain.handle('alt:getNextIndex', async () => {
+    const row = await getAsync(db, `SELECT COALESCE(MAX(alt_idx)+1, 1) AS next_idx FROM result_alt`);
+    return row || { next_idx: 1 };
+  });
+ 
   ipcMain.handle('result:raw-data', async () => {
     return new Promise((resolve, reject) => {
       db.all('SELECT * FROM analysis_value', (err, rows) => {
@@ -146,6 +151,9 @@ module.exports = (db, ipcMain) => {
       weights = {},      // { [arg_id]: pct, ... }
       weightMode,
       gridRows = [],     // 🔹 프론트 그리드 데이터 (세로형 또는 새 그리드형)
+      // 수기 입력 대안
+      alt_idx: altIdxFromClient,
+      alt_label: altLabelFromClient,
     } = results || {};
 
     // if (!stdMethod || !weightMode) {
@@ -157,6 +165,7 @@ module.exports = (db, ipcMain) => {
 
     // 0) gridRows를 공통 포맷으로 정규화
     const rawRows = normalizeGridRows(gridRows, paramMethod);
+    // console.log(rawRows,"rowrow");
     if (!rawRows.length) {
       throw new Error('유효한 입력 데이터가 없습니다. (gridRows 정규화 결과 0건)');
     }
@@ -175,7 +184,7 @@ module.exports = (db, ipcMain) => {
       if (v > g.max) g.max = v;
       if (v < g.min) g.min = v;
     }
-
+    
     const statMap = {}; // { [arg_id]: {avg, stdev, max, min, count} }
     for (const [id, g] of Object.entries(grouped)) {
       const avg = g.sum / g.n;
@@ -189,7 +198,8 @@ module.exports = (db, ipcMain) => {
         count: g.n,
       };
     }
-
+    
+    console.log(rawRows,"row7");
     // 2) 표준화 계산 + 피벗 키 구성
     const pivot = new Map(); // 'period|sup|sgg|arg_id' -> { period,sup_cd,sgg_cd,transform,norm_val }
     for (const row of rawRows) {
@@ -239,8 +249,15 @@ module.exports = (db, ipcMain) => {
     await runAsync(db, 'BEGIN');
     try {
       // alt_idx 고정값 계산(이번 실행 공통)
-      const rowAlt = await getAsync(db, `SELECT COALESCE(MAX(alt_idx) + 1, 0) AS next_idx FROM result_alt`);
-      const alt_idx = rowAlt?.next_idx ?? 0;
+      // ✅ 프론트에서 받은 alt_idx/alt_label 우선 사용
+      // ✅ 자동증가 제거: alt_idx는 필수(이름에서 숫자 파싱해 전달)
+     const alt_idx = Number(altIdxFromClient);
+     if (!Number.isFinite(alt_idx)) {
+       throw new Error('대안 번호(alt_idx)가 필요합니다. "대안 3"처럼 이름 끝에 번호를 포함해 주세요.');
+     }
+      const alt_label = (altLabelFromClient && String(altLabelFromClient).trim().length)
+        ? String(altLabelFromClient).trim()
+        : `대안 ${alt_idx}`;
 
       let lastRunId = null;
       for (const [k, rec] of pivot) {
@@ -273,7 +290,7 @@ module.exports = (db, ipcMain) => {
         await runAsync(db, `
           INSERT INTO result_alt (run_id, alt_idx, alt_label, alt_score)
           VALUES (?, ?, ?, ?)
-        `, [run_id, alt_idx, argDt, sumWeighted]);
+        `, [run_id, alt_idx, alt_label, sumWeighted]);
 
         // 4-4) result_detail
         await runAsync(db, `
