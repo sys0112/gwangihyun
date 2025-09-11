@@ -541,4 +541,3 @@ window.AnalysisPage = {
     },
   }
 };
-
