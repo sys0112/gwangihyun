@@ -398,8 +398,10 @@ window.AnalysisPage = {
       }
 
       // 이벤트 바인딩
-      container.addEventListener('change', () => { this.initRawDataGrid(); this.renderArgFilterButtons(); });
-      container.addEventListener('input',  () => this.initRawDataGrid());
+      container.addEventListener('change', () => { this.renderArgFilterButtons(); });
+      
+      //container.addEventListener('change', () => this.renderArgFilterButtons());
+      // container.addEventListener('input',  () => this.initRawDataGrid());
 
       this.toggleCustomInputs();
       this.renderArgFilterButtons();
@@ -454,6 +456,18 @@ window.AnalysisPage = {
         }
       }
 
+      // // ✅ 사용자정의일 때: 체크된 항목들의 합계가 100%인지 강제
+      // if (weightMode === 'custom') {
+      //   if (selected.length === 0) {
+      //     alert('사용자정의: 최소 1개 이상의 인자를 체크해 주세요.');
+      //     return;
+      //   }
+      //   const sum = selected.reduce((a, b) => a + (Number(b.percent) || 0), 0);
+      //   if (Math.abs(sum - 100) > 0.01) {
+      //     alert(`사용자정의 가중치 합계가 ${sum.toFixed(2)}% 입니다. 반드시 100%가 되도록 맞춰주세요.`);
+      //     return;
+      //   }
+      // }
       
       results.weights = {};
       if (weightMode === 'equal') {
@@ -465,17 +479,29 @@ window.AnalysisPage = {
         selected.forEach(s => (results.weights[s.key] = Number(s.percent || 0)));
       }
       console.log(results,"ㅋㅋ");
+      // ✅ 로그 “인자/가중” 포맷 통일
+      const idToName = new Map(this.factors.map(f => [Number(f.keyid), String(f.key)]));
+      let argsLabel = '';
+      if (weightMode === 'equal') {
+        const targets = (selected.length ? selected.map(s => s.key) : results.paramMethod.map(Number));
+        const names = targets.map(id => idToName.get(Number(id)) || `arg${id}`);
+        argsLabel = `${names.join(', ')} / 동일가중치`;
+      } else { // custom
+        const pairs = selected
+          .filter(s => (results.weights[s.key] ?? 0) > 0)
+          .map(s => `${s.name}(${(results.weights[s.key] || 0).toFixed(2)}%)`);
+        argsLabel = `${pairs.join(', ')} / 사용자정의`;
+      }
+
       try {
         const res = await window.DB.runResult(results);
 
         // 결과 헤더 로그(결과 카드 상단 우측)
-        const usedArgs = (weightMode === 'custom')
-          ? selected.filter(s => (results.weights[s.key] ?? 0) > 0).map(s => s.name).join(', ')
-          : '동일가중치';
+        
         this.resultHeaderHtml =
           `대안: <b>${this.altLabel} (#${this.altIdx})</b> &nbsp;·&nbsp; `
           + `분석기간: <b>${this.startYear || '-' } ~ ${this.endYear || '-'}</b> &nbsp;·&nbsp; `
-          + `사용자정의: <b>${usedArgs || '-'}</b> &nbsp;·&nbsp; `
+          + `인자/가중: <b>${argsLabel || '-'}</b> &nbsp;·&nbsp; `
           + `표준화: <b>${std}</b>`;
 
         // 기존 로컬 로그(옵션)
@@ -485,7 +511,7 @@ window.AnalysisPage = {
                       ts: stamp,
                       alt: `${this.altLabel} (#${this.altIdx})`,
                       period: `${this.startYear || '-'}~${this.endYear || '-'}`,
-                      args: usedArgs,
+                      args: argsLabel,
                       std: std,
                     };
                     const rows = JSON.parse(localStorage.getItem('analysisLogRows') || '[]');
